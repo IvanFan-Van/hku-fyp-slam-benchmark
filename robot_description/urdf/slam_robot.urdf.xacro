@@ -1,0 +1,11 @@
+<?xml version="1.0"?>
+<robot name="slam_robot" xmlns:xacro="http://www.ros.org/wiki/xacro">
+
+  <!-- 0 = wheel-encoder odometry (realistic drift), 1 = Gazebo world ground truth. -->
+  <xacro:arg name="odometry_source" default="0"/>
+
+  <xacro:include filename="common.xacro"/>
+  <xacro:include filename="chassis.xacro"/>
+  <xacro:include filename="sensors.xacro"/>
+
+</robot>
