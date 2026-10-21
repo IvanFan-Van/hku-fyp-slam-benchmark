@@ -98,7 +98,7 @@ def generate_launch_description():
             ),
             DeclareLaunchArgument(
                 "rviz_config",
-                default_value=PathJoinSubstitution([pkg_share, "rviz", "robot.rviz"]),
+                default_value=PathJoinSubstitution([pkg_share, "rviz", "gazebo.rviz"]),
                 description="RViz2 configuration file.",
             ),
             IncludeLaunchDescription(
