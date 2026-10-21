@@ -21,22 +21,27 @@
 ## 2. 目录结构
 
 ```
-robot_description/
-├── package.xml
-├── CMakeLists.txt
-├── urdf/
-│   ├── slam_robot.urdf.xacro   # 顶层入口
-│   ├── common.xacro            # 惯量宏与材质
-│   ├── chassis.xacro           # 车体、履带、驱动/里程计/真值插件
-│   └── sensors.xacro           # LiDAR / RGB-D / IMU
-├── worlds/
-│   ├── empty.world             # 空世界
-│   └── slam_test.world         # 8m × 8m 房间 + 非对称障碍物
-├── launch/
-│   ├── display.launch.py       # RViz2 查看模型与 TF
-│   └── spawn_robot.launch.py   # Gazebo + 生成机器人
-└── rviz/
-    └── robot.rviz
+~/fyp/                          # colcon 工作区根目录
+├── src/
+│   └── robot_description/      # ROS 2 包
+│       ├── package.xml
+│       ├── CMakeLists.txt
+│       ├── urdf/
+│       │   ├── slam_robot.urdf.xacro   # 顶层入口
+│       │   ├── common.xacro            # 惯量宏与材质
+│       │   ├── chassis.xacro           # 车体、履带、驱动/里程计/真值插件
+│       │   └── sensors.xacro           # LiDAR / RGB-D / IMU
+│       ├── worlds/
+│       │   ├── empty.world             # 空世界
+│       │   └── slam_test.world         # 8m × 8m 房间 + 非对称障碍物
+│       ├── launch/
+│       │   ├── display.launch.py       # RViz2 查看模型与 TF
+│       │   └── spawn_robot.launch.py   # Gazebo + 生成机器人
+│       └── rviz/
+│           └── robot.rviz
+├── build/                      # colcon 生成（git 忽略）
+├── install/                    # colcon 生成（git 忽略）
+└── log/                        # colcon 生成（git 忽略）
 ```
 
 ## 3. 构建
@@ -46,6 +51,8 @@ cd ~/fyp
 colcon build --symlink-install
 source install/setup.bash
 ```
+
+所有 ROS 2 包放在 `src/` 下；`build/`、`install/`、`log/` 由 colcon 生成，已在 `.gitignore` 中忽略。改动 `src/` 中的文件后重新执行 `colcon build --symlink-install` 即可（`--symlink-install` 下多数资源无需重新编译）。
 
 依赖（Ubuntu 22.04 / Humble）：
 
@@ -72,7 +79,7 @@ ros2 launch robot_description spawn_robot.launch.py
 
 # 空世界 + 同时打开 RViz
 ros2 launch robot_description spawn_robot.launch.py \
-  world:=$(pwd)/robot_description/worlds/empty.world rviz:=true
+  world:=$(pwd)/src/robot_description/worlds/empty.world rviz:=true
 
 # 无 Gazebo 图形界面（仅 gzserver）
 ros2 launch robot_description spawn_robot.launch.py gui:=false
