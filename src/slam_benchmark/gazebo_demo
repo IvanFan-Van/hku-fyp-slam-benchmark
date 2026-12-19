@@ -1,0 +1,37 @@
+#!/usr/bin/env python3
+import argparse
+import os
+import subprocess
+import sys
+from pathlib import Path
+from run_context import process
+
+parser = argparse.ArgumentParser()
+parser.add_argument('--headless',action='store_true')
+parser.add_argument('--algorithm',choices=['sync','async'],default='sync')
+parser.add_argument('--out')
+args = parser.parse_args()
+# Keep simulation commands and clock separate from the user's robot.
+os.environ.update(ROS_DOMAIN_ID='91',ROS_LOCALHOST_ONLY='1',
+                  GAZEBO_MASTER_URI='http://localhost:11491',GAZEBO_MODEL_DATABASE_URI='')
+folder = Path(__file__).absolute().parent
+show = str(not args.headless).lower()
+launch = ['ros2','launch','robot_description','spawn_robot.launch.py',
+          'odometry_source:=0','gui:='+show,'rviz:='+show,
+          'rviz_config:='+str(folder/'benchmark.rviz')]
+cmd = [sys.executable,str(folder/'run'),'--gazebo','--sim-time','--algorithm',args.algorithm]
+import time
+out = Path(args.out or time.strftime('results/gazebo-%Y%m%d-%H%M%S'))
+cmd.extend(['--out',str(out)])
+with process(launch):
+    subprocess.run(cmd,check=True)
+if not args.headless:
+    import tkinter as tk
+    window = tk.Tk()
+    window.title('Gazebo SLAM  |  '+str(out))
+    plot = tk.PhotoImage(file=str(out/'report.png'))
+    if plot.width()>window.winfo_screenwidth():
+        plot = plot.subsample(2)
+    tk.Label(window,image=plot).pack()
+    tk.Label(window,text=(out/'metrics.json').read_text().replace('\n',' '),wraplength=950).pack()
+    window.mainloop()

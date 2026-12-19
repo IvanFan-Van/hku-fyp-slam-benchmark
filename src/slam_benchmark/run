@@ -1,10 +1,7 @@
 #!/usr/bin/env python3
 import argparse
-import signal
-import subprocess
 import time
 from pathlib import Path
-from contextlib import contextmanager
 
 import rclpy
 from rclpy.time import Time
@@ -16,33 +13,26 @@ from dataset import demo
 from evaluate import report
 
 
-@contextmanager
-def process(command):
-    child = subprocess.Popen(command, stdin=subprocess.DEVNULL)
-    try:
-        yield child
-    finally:
-        if child.poll() is None:
-            child.send_signal(signal.SIGINT)
-            try:
-                child.wait(timeout=5)
-            except subprocess.TimeoutExpired:
-                child.kill()
-                child.wait()
-
+from run_context import process
+from simulation import Simulation
 
 def execute(args):
     node = rclpy.create_node('slam_benchmark')
+    sim = Simulation(node) if args.gazebo else None
     poses = {}
     grid = None
 
     def record(msg):
+        if sim:
+            sim.trace("estimate",msg)
         poses[Time.from_msg(msg.header.stamp).nanoseconds] = msg.pose.pose
 
     node.create_subscription(PoseWithCovarianceStamped,args.pose,record,qos_profile_sensor_data)
     def record_map(msg):
         nonlocal grid
         grid = msg
+        if sim:
+            sim.record_map(msg)
 
     node.create_subscription(OccupancyGrid,args.map,record_map,qos_profile_sensor_data)
     def spin(seconds, done=lambda: False):
@@ -53,7 +43,9 @@ def execute(args):
     spin(10,lambda: node.count_publishers(args.pose)>0 and node.count_publishers(args.map)>0)
     if not node.count_publishers(args.pose):
         raise RuntimeError('No pose publisher on '+args.pose)
-    if args.live:
+    if sim:
+        sim.drive(lambda: poses and grid is not None)
+    elif args.live:
         spin(args.live)
     else:
         spin(.6)
@@ -66,12 +58,15 @@ def execute(args):
     spin(1.2)
     if not poses or grid is None:
         raise RuntimeError(f'Got {len(poses)} poses and map received={grid is not None}. Check TF and topics.')
+    if sim:
+        sim.save(args,poses)
     return poses,grid
 
 
 def main():
     parser = argparse.ArgumentParser()
     source = parser.add_mutually_exclusive_group()
+    source.add_argument('--gazebo',action='store_true',help=argparse.SUPPRESS)
     source.add_argument('--bag',type=Path)
     source.add_argument('--live',type=float,metavar='SECONDS')
     parser.add_argument('--labels',type=Path)
@@ -83,7 +78,7 @@ def main():
     parser.add_argument('--sim-time',action='store_true')
     args = parser.parse_args()
     args.out.mkdir(parents=True)
-    if not args.live and not args.bag:
+    if not args.live and not args.bag and not args.gazebo:
         demo(args.out)
         args.bag = args.out/'bag'
         args.labels = args.out/'labels.csv'

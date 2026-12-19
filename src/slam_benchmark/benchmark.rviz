@@ -1,0 +1,59 @@
+Panels:
+  - Class: rviz_common/Displays
+    Name: Displays
+Visualization Manager:
+  Global Options:
+    Fixed Frame: map
+    Background Color: 35; 44; 57
+  Displays:
+    - Class: rviz_default_plugins/PointCloud2
+      Name: SLAM occupied cells
+      Enabled: true
+      Topic:
+        Value: /benchmark/occupied
+      Color Transformer: FlatColor
+      Color: 230; 240; 255
+      Style: Squares
+      Size (m): 0.055
+    - Class: rviz_default_plugins/RobotModel
+      Name: Robot
+      Enabled: true
+      Description Topic:
+        Value: /robot_description
+        Durability Policy: Transient Local
+    - Class: rviz_default_plugins/LaserScan
+      Name: Laser
+      Enabled: true
+      Topic:
+        Value: /scan
+        Reliability Policy: Best Effort
+      Color Transformer: FlatColor
+      Color: 35; 172; 175
+      Size (Pixels): 3
+    - Class: rviz_default_plugins/Path
+      Name: Gazebo truth
+      Enabled: true
+      Topic:
+        Value: /benchmark/reference
+      Color: 255; 133; 32
+      Line Style: Billboards
+      Line Width: 0.045
+      Offset: {X: 0, Y: 0, Z: 0.02}
+    - Class: rviz_default_plugins/Path
+      Name: SLAM estimate
+      Enabled: true
+      Topic:
+        Value: /benchmark/estimate
+      Color: 0; 104; 221
+      Line Style: Billboards
+      Line Width: 0.02
+      Offset: {X: 0, Y: 0, Z: 0.03}
+  Views:
+    Current:
+      Class: rviz_default_plugins/TopDownOrtho
+      Scale: 69
+      X: 0
+      Y: 0
+Window Geometry:
+  Width: 1000
+  Height: 770
