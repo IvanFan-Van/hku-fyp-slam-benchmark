@@ -1,6 +1,6 @@
 cmake_minimum_required(VERSION 3.8)
 project(slam_benchmark)
 find_package(ament_cmake REQUIRED)
-install(PROGRAMS panel.py compare run gazebo_demo DESTINATION lib/${PROJECT_NAME})
-install(FILES onboard.py desktop.py capture.py comparison.py planar.lua simulation.py replay.py benchmark.rviz run_context.py dataset.py evaluate.py DESTINATION lib/${PROJECT_NAME})
+install(PROGRAMS verify_repeat.py panel.py compare run gazebo_demo DESTINATION lib/${PROJECT_NAME})
+install(FILES plots.py scoring.py report.py report.html audit.py replay_qos.yaml ipblab.py onboard.py desktop.py capture.py comparison.py planar.lua simulation.py replay.py benchmark.rviz run_context.py dataset.py evaluate.py DESTINATION lib/${PROJECT_NAME})
 ament_package()

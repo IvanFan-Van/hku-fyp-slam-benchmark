@@ -1,6 +1,10 @@
 #!/usr/bin/env python3
-"""Record one Gazebo drive, then run each mapper in a fresh ROS graph."""
+"""Acquire one recording, replay it in separate ROS graphs and score paired poses."""
+
 import argparse
+import fcntl
+import json
+import math
 import os
 import shutil
 import subprocess
@@ -13,77 +17,161 @@ from run_context import process
 
 def record(bag, gui):
     import rclpy
-    from simulation import Simulation
-    from sensor_msgs.msg import LaserScan
-    from rclpy.qos import qos_profile_sensor_data
     from nav_msgs.msg import Odometry
+    from rclpy.qos import qos_profile_sensor_data
+    from sensor_msgs.msg import LaserScan
+    from simulation import Simulation
 
-    launch = ['ros2','launch','robot_description','spawn_robot.launch.py',
-              'odometry_source:=0','gui:='+str(gui).lower()]
-    topics = ['/scan','/tf','/tf_static','/odom','/ground_truth/odom','/cmd_vel']
+    launch = [
+        "ros2",
+        "launch",
+        "robot_description",
+        "spawn_robot.launch.py",
+        "odometry_source:=0",
+        "gui:=" + str(gui).lower(),
+    ]
+    topics = ["/scan", "/tf", "/tf_static", "/odom", "/ground_truth/odom", "/cmd_vel"]
     with process(launch):
         rclpy.init()
-        node = rclpy.create_node('benchmark_drive')
+        node = rclpy.create_node("benchmark_drive")
         try:
             sim = Simulation(node)
             seen = set()
-            for topic,kind in [('/scan',LaserScan),('/odom',Odometry)]:
-                node.create_subscription(kind,topic,lambda m,k=topic: seen.add(k),qos_profile_sensor_data)
-            with process(['ros2','bag','record','--use-sim-time','-o',str(bag),*topics]) as writer:
+            for topic, kind in [("/scan", LaserScan), ("/odom", Odometry)]:
+                node.create_subscription(
+                    kind, topic, lambda m, k=topic: seen.add(k), qos_profile_sensor_data
+                )
+            with process(
+                ["ros2", "bag", "record", "--use-sim-time", "-o", str(bag), *topics]
+            ) as writer:
+
                 def ready():
                     if writer.poll() is not None:
-                        raise RuntimeError('rosbag2 recorder stopped')
-                    return len(seen)==2 and all(any('recorder' in sub.node_name
-                        for sub in node.get_subscriptions_info_by_topic(t)) for t in topics)
+                        raise RuntimeError("rosbag2 recorder stopped")
+                    return len(seen) == 2 and all(
+                        any(
+                            "recorder" in sub.node_name
+                            for sub in node.get_subscriptions_info_by_topic(t)
+                        )
+                        for t in topics
+                    )
+
                 sim.drive(ready)
         finally:
             node.destroy_node()
             rclpy.shutdown()
 
 
-def main():
+def options():
     parser = argparse.ArgumentParser()
-    parser.add_argument('--out',type=Path,default=Path(time.strftime('results/compare-%Y%m%d-%H%M%S')))
+    parser.add_argument(
+        "--out", type=Path, default=Path(time.strftime("results/compare-%Y%m%d-%H%M%S"))
+    )
     source = parser.add_mutually_exclusive_group()
-    source.add_argument('--bag',type=Path)
-    source.add_argument('--robot',type=int,metavar='SECONDS')
-    parser.add_argument('--domain',type=int,default=0)
-    parser.add_argument('--show-gazebo',action='store_true')
-    parser.add_argument('--headless',action='store_true')
-    parser.add_argument('--rate',type=float,default=1.)
+    source.add_argument("--bag", type=Path)
+    source.add_argument("--ipblab", action="store_true")
+    source.add_argument("--robot", type=int, metavar="SECONDS")
+    parser.add_argument("--domain", type=int, default=0)
+    parser.add_argument("--show-gazebo", action="store_true")
+    parser.add_argument("--headless", action="store_true")
+    parser.add_argument("--rate", type=float, default=1.0)
+    parser.add_argument(
+        "--reverse", action="store_true", help="Run Cartographer first to check order effects"
+    )
     args = parser.parse_args()
+    if not math.isfinite(args.rate) or args.rate <= 0:
+        parser.error("Replay speed must be positive and finite.")
+    if args.robot is not None and args.robot < 1:
+        parser.error("Recording duration must be positive.")
+    return args
+
+
+def acquire_lock():
+    lock = Path.home() / ".cache/slam-benchmark"
+    lock.mkdir(parents=True, exist_ok=True)
+    handle = (lock / "comparison.lock").open("a")
+    try:
+        fcntl.flock(handle, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except BlockingIOError:
+        raise ValueError("Another comparison is running. Wait for it to finish.") from None
+    return handle
+
+
+def prepare_recording(args):
     args.out.mkdir(parents=True)
-    bag = args.bag or args.out/'bag'
+    bag = args.bag or args.out / "bag"
     if args.robot:
-        os.environ.update(ROS_DOMAIN_ID=str(args.domain),ROS_LOCALHOST_ONLY='0')
+        os.environ.update(ROS_DOMAIN_ID=str(args.domain), ROS_LOCALHOST_ONLY="0")
         from capture import capture
-        capture(bag,args.robot)
-    os.environ.update(ROS_DOMAIN_ID='92',ROS_LOCALHOST_ONLY='1',
-                      GAZEBO_MASTER_URI='http://localhost:11492',GAZEBO_MODEL_DATABASE_URI='')
-    if not args.bag and not args.robot:
-        record(bag,args.show_gazebo or not args.headless)
-    print('Checking recording',flush=True)
+
+        capture(bag, args.robot)
+    os.environ.update(
+        ROS_DOMAIN_ID="92",
+        ROS_LOCALHOST_ONLY="1",
+        GAZEBO_MASTER_URI="http://localhost:11492",
+        GAZEBO_MODEL_DATABASE_URI="",
+    )
+    if args.ipblab:
+        from ipblab import convert
+
+        print("Preparing IPBLab", flush=True)
+        convert(bag)
+    elif not args.bag and not args.robot:
+        record(bag, args.show_gazebo or not args.headless)
+    return bag
+
+
+def replay_both(args, bag):
+    shutil.copyfile(Path(__file__).with_name("planar.lua"), args.out / "planar.lua")
+    order = [(93, "sync"), (94, "cartographer")]
+    if args.reverse:
+        order.reverse()
+    (args.out / "order.json").write_text(json.dumps([name for _, name in order]))
+    for domain, name in order:
+        print("Replaying", bag, name, flush=True)
+        subprocess.run(
+            [
+                sys.executable,
+                str(Path(__file__).with_name("run")),
+                "--algorithm",
+                name,
+                "--bag",
+                str(bag),
+                "--out",
+                str(args.out / name),
+                "--rate",
+                str(args.rate),
+            ],
+            check=True,
+            env=dict(os.environ, ROS_DOMAIN_ID=str(domain)),
+        )
+
+
+def main():
     from comparison import compare, reference
-    truth,scans = reference(bag)
-    shutil.copyfile(Path(__file__).with_name('planar.lua'),args.out/'planar.lua')
-    for domain,name in enumerate(['sync','cartographer'],93):
-        print('Replaying',bag,name,flush=True)
-        subprocess.run([sys.executable,str(Path(__file__).with_name('run')),
-                        '--algorithm',name,'--bag',str(bag),'--out',str(args.out/name),
-                        '--rate',str(args.rate)],check=True,
-                       env=dict(os.environ,ROS_DOMAIN_ID=str(domain)))
-    print('Building report',flush=True)
-    compare(bag,args.out,truth,scans,args.rate)
+
+    args = options()
+    with acquire_lock():
+        bag = prepare_recording(args)
+        print("Checking recording", flush=True)
+        truth, scans = reference(bag)
+        replay_both(args, bag)
+        print("Building report", flush=True)
+        compare(bag, args.out, truth, scans, args.rate)
     if not args.headless:
         import tkinter as tk
+
         window = tk.Tk()
-        window.title('SLAM comparison | '+str(args.out))
-        plot = tk.PhotoImage(file=str(args.out/'comparison.png'))
-        if plot.width()>window.winfo_screenwidth() or plot.height()>window.winfo_screenheight()-70:
+        window.title("SLAM comparison | " + str(args.out))
+        plot = tk.PhotoImage(file=str(args.out / "comparison.png"))
+        if (
+            plot.width() > window.winfo_screenwidth()
+            or plot.height() > window.winfo_screenheight() - 70
+        ):
             plot = plot.subsample(2)
-        tk.Label(window,image=plot).pack()
+        tk.Label(window, image=plot).pack()
         window.mainloop()
 
 
-if __name__ == '__main__':
+if __name__ == "__main__":
     main()

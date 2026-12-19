@@ -4,156 +4,235 @@ import time
 from pathlib import Path
 
 import rclpy
-from rclpy.time import Time
-from rclpy.qos import qos_profile_sensor_data
-from geometry_msgs.msg import PoseWithCovarianceStamped, PoseStamped
-from nav_msgs.msg import OccupancyGrid
 from ament_index_python.packages import get_package_prefix
 from dataset import demo
 from evaluate import report
-
-
+from geometry_msgs.msg import PoseStamped, PoseWithCovarianceStamped
+from nav_msgs.msg import OccupancyGrid
+from rclpy.qos import qos_profile_sensor_data
+from rclpy.time import Time
 from run_context import process
 
 
 def execute(args):
-    node = rclpy.create_node('slam_benchmark')
+    node = rclpy.create_node("slam_benchmark")
     if args.onboard:
-        from onboard import RobotInputs, LaserInputs
-        inputs = LaserInputs(node) if args.laser_only else RobotInputs(node)
-        args.map = '/benchmark/map'
-        args.pose = '/benchmark'+args.pose
+        from onboard import LaserInputs, RobotInputs
+
+        node.robot_inputs = LaserInputs(node) if args.laser_only else RobotInputs(node)
+        args.map = "/benchmark/map"
+        args.pose = "/benchmark" + args.pose
     sim = None
     if args.gazebo:
         from simulation import Simulation
+
         sim = Simulation(node)
     screen = None
     if args.panel:
         from panel import LiveView
-        screen = LiveView(args.algorithm,args.route)
+
+        screen = LiveView(args.algorithm, args.route)
     carto = args.algorithm == "cartographer"
     poses = {}
     grid = None
 
     def record(msg):
         if sim:
-            sim.trace("estimate",msg)
+            sim.trace("estimate", msg)
         poses[Time.from_msg(msg.header.stamp).nanoseconds] = msg.pose if carto else msg.pose.pose
 
-    node.create_subscription(PoseStamped if carto else PoseWithCovarianceStamped,args.pose,record,qos_profile_sensor_data)
+    node.create_subscription(
+        PoseStamped if carto else PoseWithCovarianceStamped,
+        args.pose,
+        record,
+        qos_profile_sensor_data,
+    )
+
     def record_map(msg):
         nonlocal grid
         grid = msg
         if sim:
             sim.record_map(msg)
 
-    node.create_subscription(OccupancyGrid,args.map,record_map,qos_profile_sensor_data)
+    node.create_subscription(OccupancyGrid, args.map, record_map, qos_profile_sensor_data)
+
     def update():
-        rclpy.spin_once(node,timeout_sec=.05)
+        rclpy.spin_once(node, timeout_sec=0.05)
         if screen:
-            screen.refresh(grid,poses)
+            screen.refresh(grid, poses)
 
     def stopped():
         return screen and screen.finished
 
     def spin(seconds, done=lambda: False):
-        until = time.monotonic()+seconds
-        while time.monotonic()<until and not done() and not stopped():
+        until = time.monotonic() + seconds
+        while time.monotonic() < until and not done() and not stopped():
             update()
 
-    spin(10,lambda: node.count_publishers(args.pose)>0 and node.count_publishers(args.map)>0)
+    spin(10, lambda: node.count_publishers(args.pose) > 0 and node.count_publishers(args.map) > 0)
+    if args.bag and args.algorithm != "external":
+        for topic in (args.pose, args.map):
+            if node.count_publishers(topic) > 1:
+                raise ValueError(
+                    "Conflicting mapper on " + topic + ". Close other mapping sessions."
+                )
     if not node.count_publishers(args.pose):
-        raise RuntimeError('No pose publisher on '+args.pose)
+        raise RuntimeError("No pose publisher on " + args.pose)
     if sim:
         sim.drive(lambda: poses and grid is not None)
     elif args.live:
         if screen:
-            spin(30,lambda: grid is not None and bool(poses))
+            spin(30, lambda: grid is not None and bool(poses))
             if not stopped() and (grid is None or not poses):
                 raise RuntimeError("No map or pose. Check laser, odometry and TF.")
         spin(args.live)
     else:
-        if carto:
-            spin(10,lambda: node.count_subscribers("/scan") and node.count_subscribers("/odom"))
+        if args.algorithm != "external":
+
+            def connected():
+                return node.count_subscribers("/scan") and (
+                    not carto or node.count_subscribers("/odom")
+                )
+
+            spin(10, connected)
+            if not connected():
+                raise RuntimeError("Mapper did not subscribe to the required sensor topics.")
+        from audit import InputAudit
+
+        audit = InputAudit(node)
         spin(1.0)
-        with process(['ros2','bag','play',str(args.bag),'--clock','--rate',str(args.rate),
-                      '--topics','/odom','/scan','/tf','/tf_static']) as player:
+        with process(
+            [
+                "ros2",
+                "bag",
+                "play",
+                str(args.bag),
+                "--clock",
+                "100",
+                "--rate",
+                str(args.rate),
+                "--qos-profile-overrides-path",
+                str(Path(__file__).with_name("replay_qos.yaml")),
+                "--topics",
+                "/odom",
+                "/scan",
+                "/tf",
+                "/tf_static",
+            ]
+        ) as player:
             while player.poll() is None and not stopped():
                 update()
             if player.returncode:
-                raise RuntimeError('Bag playback failed')
+                raise RuntimeError("Bag playback failed")
     if screen:
         screen.close()
         screen = None
     spin(1.2)
+    if args.bag:
+        audit.save(args.out)
     if not poses or grid is None:
-        raise RuntimeError(f'Got {len(poses)} poses and map received={grid is not None}. Check TF and topics.')
+        raise RuntimeError(
+            f"Got {len(poses)} poses and map received={grid is not None}. Check TF and topics."
+        )
     if sim:
-        sim.save(args,poses)
-    return poses,grid
+        sim.save(args, poses)
+    return poses, grid
 
 
 def main():
     parser = argparse.ArgumentParser()
     source = parser.add_mutually_exclusive_group()
-    source.add_argument('--gazebo',action='store_true',help=argparse.SUPPRESS)
-    source.add_argument('--bag',type=Path)
-    source.add_argument('--live',type=float,metavar='SECONDS')
-    parser.add_argument('--onboard',action='store_true')
-    parser.add_argument('--laser-only',action='store_true')
-    parser.add_argument('--panel',action='store_true',help='Show the live map on this display')
-    parser.add_argument('--route',default='Free drive')
-    parser.add_argument('--labels',type=Path)
-    parser.add_argument('--rate',type=float,default=1.)
-    parser.add_argument('--out',type=Path,default=Path('results')/time.strftime('%Y%m%d-%H%M%S'))
-    parser.add_argument('--algorithm',choices=['sync','async','cartographer','external'],default='sync')
-    parser.add_argument('--pose',default='/pose')
-    parser.add_argument('--map',default='/map')
-    parser.add_argument('--sim-time',action='store_true')
+    source.add_argument("--gazebo", action="store_true", help=argparse.SUPPRESS)
+    source.add_argument("--bag", type=Path)
+    source.add_argument("--live", type=float, metavar="SECONDS")
+    parser.add_argument("--onboard", action="store_true")
+    parser.add_argument("--laser-only", action="store_true")
+    parser.add_argument("--panel", action="store_true", help="Show the live map on this display")
+    parser.add_argument("--route", default="Free drive")
+    parser.add_argument("--labels", type=Path)
+    parser.add_argument("--rate", type=float, default=1.0)
+    parser.add_argument(
+        "--out", type=Path, default=Path("results") / time.strftime("%Y%m%d-%H%M%S")
+    )
+    parser.add_argument(
+        "--algorithm", choices=["sync", "async", "cartographer", "external"], default="sync"
+    )
+    parser.add_argument("--pose", default="/pose")
+    parser.add_argument("--map", default="/map")
+    parser.add_argument("--sim-time", action="store_true")
     args = parser.parse_args()
+    if args.laser_only and not args.onboard:
+        parser.error("--laser-only requires --onboard")
+    if args.live is not None and args.live <= 0:
+        parser.error("Live run duration must be positive.")
     if args.algorithm == "cartographer":
         if not args.bag and not args.live:
             parser.error("Cartographer requires --bag or --live with /odom")
         args.pose = "/tracked_pose"
     remaps = []
     if args.onboard:
-        if not args.live or args.algorithm == 'external':
-            parser.error('--onboard requires a built-in live mapper')
+        if not args.live or args.algorithm == "external":
+            parser.error("--onboard requires a built-in live mapper")
         from onboard import mapper_remaps
+
         remaps = mapper_remaps()
     args.out.mkdir(parents=True)
     if not args.live and not args.bag and not args.gazebo:
         demo(args.out)
-        args.bag = args.out/'bag'
-        args.labels = args.out/'labels.csv'
+        args.bag = args.out / "bag"
+        args.labels = args.out / "labels.csv"
     rclpy.init()
     try:
-        if args.algorithm == 'external':
+        if args.algorithm == "external":
             result = execute(args)
         elif args.algorithm == "cartographer":
-            folder = Path(get_package_prefix('cartographer_ros'))/'lib/cartographer_ros'
-            clock = ['--ros-args','-p','use_sim_time:='+str(bool(args.bag or args.sim_time)).lower()]
-            mapper = [str(folder/'cartographer_node'),'-configuration_directory',
-                      str(Path(__file__).absolute().parent),'-configuration_basename','planar.lua']
-            grid = [str(folder/'cartographer_occupancy_grid_node'),'-resolution','0.05',
-                    '-publish_period_sec','0.35']
-            with process(mapper+clock+remaps),process(grid+clock+remaps):
+            folder = Path(get_package_prefix("cartographer_ros")) / "lib/cartographer_ros"
+            clock = [
+                "--ros-args",
+                "-p",
+                "use_sim_time:=" + str(bool(args.bag or args.sim_time)).lower(),
+            ]
+            mapper = [
+                str(folder / "cartographer_node"),
+                "-configuration_directory",
+                str(Path(__file__).absolute().parent),
+                "-configuration_basename",
+                "planar.lua",
+            ]
+            grid = [
+                str(folder / "cartographer_occupancy_grid_node"),
+                "-resolution",
+                "0.05",
+                "-publish_period_sec",
+                "0.35",
+            ]
+            with process(mapper + clock + remaps), process(grid + clock + remaps):
                 result = execute(args)
         else:
-            exe = Path(get_package_prefix('slam_toolbox'))/'lib/slam_toolbox'/f'{args.algorithm}_slam_toolbox_node'
-            params = dict(scan_queue_size=30,base_frame='base_footprint',minimum_time_interval=0.0,
-                          minimum_travel_distance=.04,minimum_travel_heading=.02,
-                          map_update_interval=.35,max_laser_range=12.0,
-                          use_sim_time=str(bool(args.bag or args.sim_time)).lower())
-            cmd = [str(exe),'--ros-args']
-            for key,value in params.items():
-                cmd.extend(['-p',f'{key}:={value}'])
-            with process(cmd+remaps):
+            exe = (
+                Path(get_package_prefix("slam_toolbox"))
+                / "lib/slam_toolbox"
+                / f"{args.algorithm}_slam_toolbox_node"
+            )
+            params = dict(
+                scan_queue_size=30,
+                base_frame="base_footprint",
+                minimum_time_interval=0.0,
+                minimum_travel_distance=0.0 if args.bag else 0.04,
+                minimum_travel_heading=0.0 if args.bag else 0.02,
+                map_update_interval=0.35,
+                max_laser_range=12.0,
+                use_sim_time=str(bool(args.bag or args.sim_time)).lower(),
+            )
+            cmd = [str(exe), "--ros-args"]
+            for key, value in params.items():
+                cmd.extend(["-p", f"{key}:={value}"])
+            with process(cmd + remaps):
                 result = execute(args)
     finally:
         rclpy.shutdown()
-    report(*result,args)
+    report(*result, args)
 
 
-if __name__ == '__main__':
+if __name__ == "__main__":
     main()

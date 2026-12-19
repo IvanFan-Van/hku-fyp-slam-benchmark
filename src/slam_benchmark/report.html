@@ -1,0 +1,624 @@
+<!doctype html>
+<html lang="en">
+  <meta charset="utf-8" /><meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>SLAM Benchmark · Run report</title>
+  <style>
+    * {
+      box-sizing: border-box;
+    }
+    body {
+      margin: 0;
+      background: #edf2f6;
+      color: #142c41;
+      font:
+        15px/1.48 system-ui,
+        sans-serif;
+      font-variant-numeric: tabular-nums;
+    }
+    main {
+      max-width: 1100px;
+      margin: auto;
+    }
+    section {
+      background: white;
+      margin: 24px 0;
+      padding: 36px 44px;
+      border-radius: 16px;
+      box-shadow: 0 4px 24px #132f4910;
+    }
+    header,
+    .between {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+    }
+    header,
+    small {
+      font-size: 12px;
+      font-weight: 700;
+      letter-spacing: 1.3px;
+      text-transform: uppercase;
+      color: #50677c;
+    }
+    header {
+      border-bottom: 1px solid #dae4eb;
+      padding-bottom: 16px;
+    }
+    header b {
+      color: #01776a;
+    }
+    h1,
+    h2,
+    h3,
+    p {
+      margin: 0;
+    }
+    h1 {
+      font-size: 36px;
+      letter-spacing: -1.4px;
+      margin: 20px 0 4px;
+    }
+    h2 {
+      font-size: 24px;
+      letter-spacing: -0.6px;
+      margin: 18px 0 8px;
+    }
+    h3 {
+      font-size: 17px;
+    }
+    p {
+      color: #475f72;
+      margin: 6px 0 12px;
+    }
+    .pair {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 20px;
+      margin: 20px 0;
+    }
+    article {
+      padding: 16px 20px;
+      background: #f4f8fb;
+      border-radius: 12px;
+      min-width: 0;
+    }
+    article:first-child h3,
+    .a {
+      color: #0067b5;
+    }
+    article:last-child h3,
+    .b {
+      color: #b74812;
+    }
+    strong {
+      font-size: 28px;
+      letter-spacing: -0.8px;
+    }
+    button {
+      border: 0;
+      background: #0c645e;
+      color: white;
+      border-radius: 7px;
+      padding: 10px 17px;
+      cursor: pointer;
+      font-weight: 700;
+    }
+    canvas {
+      width: 100%;
+      display: block;
+    }
+    article canvas {
+      margin: 12px 0;
+      aspect-ratio: 1.55;
+      background: #d7e1e9;
+    }
+    .chart {
+      aspect-ratio: 4.7;
+    }
+    input {
+      width: 100%;
+      accent-color: #047469;
+    }
+    aside {
+      background: #e9f6f2;
+      border-left: 4px solid #168773;
+      border-radius: 5px;
+      padding: 13px 17px;
+      margin: 18px 0;
+    }
+    table {
+      border-collapse: collapse;
+      width: 100%;
+      font-size: 14px;
+    }
+    td,
+    th {
+      padding: 9px 12px;
+      text-align: right;
+      border-bottom: 1px solid #dce6ec;
+    }
+    th:first-child,
+    td:first-child {
+      text-align: left;
+    }
+    th {
+      background: #f1f6f9;
+    }
+    code {
+      display: block;
+      overflow-wrap: anywhere;
+      font-size: 12px;
+      color: #445e71;
+      margin: 5px 0;
+    }
+    footer {
+      margin-top: 22px;
+      font-size: 12px;
+      color: #60768a;
+    }
+    a {
+      color: #006764;
+    }
+    @media screen and (max-width: 740px) {
+      .pair {
+        grid-template-columns: 1fr;
+      }
+      section {
+        padding: 20px 12px;
+      }
+      .chart {
+        aspect-ratio: 2.1;
+      }
+      h1 {
+        font-size: 27px;
+      }
+      td,
+      th {
+        padding: 6px 4px;
+      }
+      table {
+        font-size: 12px;
+      }
+    }
+    @page {
+      size: A4;
+      margin: 10mm;
+    }
+    @media print {
+      * {
+        print-color-adjust: exact;
+      }
+      body {
+        background: white;
+        font-size: 11px;
+        line-height: 1.3;
+      }
+      aside {
+        margin: 10px 0;
+        padding: 10px;
+      }
+      p {
+        margin: 5px 0;
+      }
+      .pair {
+        margin: 10px 0;
+      }
+      article canvas {
+        margin: 6px 0;
+      }
+      footer {
+        margin-top: 8px;
+      }
+      button,
+      input {
+        display: none;
+      }
+      section {
+        margin: 0;
+        padding: 8px 12px;
+        box-shadow: none;
+        break-after: page;
+      }
+      section:last-child {
+        break-after: auto;
+      }
+      .pair {
+        grid-template-columns: 1fr 1fr;
+      }
+      td,
+      th {
+        padding: 4px 8px;
+        font-size: 12px;
+      }
+      .chart {
+        aspect-ratio: 4.8;
+      }
+      h1 {
+        font-size: 27px;
+      }
+      h2 {
+        font-size: 19px;
+      }
+    }
+  </style>
+  <main>
+    <section>
+      <header>
+        <b>SLAM Benchmark &nbsp; / &nbsp; 01</b> Online mapping
+        <button onclick="window.print()">Print / Save PDF</button>
+      </header>
+      <h1 id="title"></h1>
+      <p id="meta"></p>
+      <div class="pair">
+        <article>
+          <h3>SLAM Toolbox</h3>
+          <div><strong id="ate0"></strong> &nbsp; position RMSE</div>
+          <canvas id="map0"></canvas>
+          <div id="point0"></div>
+        </article>
+        <article>
+          <h3>Cartographer</h3>
+          <div><strong id="ate1"></strong> &nbsp; position RMSE</div>
+          <canvas id="map1"></canvas>
+          <div id="point1"></div>
+        </article>
+      </div>
+      <div class="between">
+        <b>Inspect a shared scan</b><span id="cursor"></span
+        ><button id="peak">Jump to largest error</button>
+      </div>
+      <input aria-label="Shared scan" type="range" id="slider" min="0" />
+      <p>
+        Both maps use the same scale. The dashed line is the reference. The arrow follows each
+        estimated route on the last published map. Shaded areas have no observations.
+      </p>
+      <aside id="summary"></aside>
+      <h2>Position error over time</h2>
+      <canvas id="error" class="chart"></canvas>
+      <footer>
+        Blue = SLAM Toolbox. Orange = Cartographer. Time in seconds from the first matched scan.
+        Lines connect observations across gaps. The next page gives the coverage and heading
+        results.
+      </footer>
+    </section>
+    <section>
+      <header><b>SLAM Benchmark &nbsp; / &nbsp; 02</b> Accuracy &amp; coverage</header>
+      <h2>What changed along the route?</h2>
+      <p>
+        <b class="a">● SLAM Toolbox</b> &nbsp; <b class="b">● Cartographer</b> &nbsp; · &nbsp; Lower
+        errors are better. Output counts describe availability.
+      </p>
+      <table>
+        <thead>
+          <tr>
+            <th>Measurement</th>
+            <th class="a">SLAM Toolbox</th>
+            <th class="b">Cartographer</th>
+          </tr>
+        </thead>
+        <tbody id="scores"></tbody>
+      </table>
+      <h2>Signed heading error</h2>
+      <canvas id="yaw" class="chart"></canvas>
+      <p>
+        Angles wrap at ±180°. A positive value means counterclockwise rotation from the reference.
+      </p>
+      <h2>Distribution of position error</h2>
+      <canvas id="distribution" class="chart"></canvas>
+      <footer>
+        Horizontal axis shows percentile rank. At 95%, the curve gives the distance below which 95%
+        of the paired errors fall.
+      </footer>
+    </section>
+    <section>
+      <header><b>SLAM Benchmark &nbsp; / &nbsp; 03</b> Reproducibility</header>
+      <h2>Input audit</h2>
+      <aside id="audit"></aside>
+      <p>
+        <span id="order"></span> Separate ROS domains replay the same bag in sequence. Only the
+        laser, wheel odometry and transform topics are replayed. Reference poses and motor commands
+        stay out of both algorithms. A separate subscriber checks serialized messages in arrival
+        order. This cannot measure internal queue drops.
+      </p>
+      <div id="digests"></div>
+      <div id="repeat"></div>
+      <h2>How to interpret the measurements</h2>
+      <p id="coverage"></p>
+      <p>
+        Both algorithms use 2D laser scans and wheel motion. SLAM Toolbox consumes the wheel
+        transform. Cartographer uses odometry messages and online correlative matching, with IMU and
+        pose extrapolation disabled. Each uses its own internal filters.
+      </p>
+      <p>
+        Position RMSE is the square root of the mean squared planar distance. Heading RMSE uses the
+        shortest angular difference. No whole-route fitting, scaling or terminal pose-graph
+        corrections are applied.
+      </p>
+      <p>
+        Relative pose error compares displacements in each interval’s starting body frame. Each
+        shared timestamp is paired with the closest shared observation one second later, within ±60
+        ms. A dash means no valid interval.
+      </p>
+      <p>
+        Map coverage describes observed cells, not map correctness. The results characterize the
+        listed configuration and sequence. They are not a general ranking or a confidence interval.
+      </p>
+      <h2>Recording provenance</h2>
+      <p id="origin"></p>
+      <div id="source"></div>
+      <footer>
+        Self-contained report · Raw trajectories, occupancy grids, paired errors and input
+        fingerprints are saved beside this report.
+      </footer>
+    </section>
+  </main>
+  <script>
+    const data = /*DATA*/;
+    const el = (id) => document.getElementById(id),
+      put = (id, s) => (el(id).textContent = s);
+    const colors = ["#0067b5", "#c45219"],
+      alg = [data.sync, data.cartographer],
+      cm = (x) => (100 * x).toFixed(2) + " cm";
+    const time = data.time,
+      n = time.length,
+      slider = el("slider");
+    slider.max = n - 1;
+    slider.value = n - 1;
+    put("title", data.source.name);
+    put(
+      "meta",
+      data.duration_s.toFixed(1) +
+        " s recorded   ·   " +
+        data.reference_path_m.toFixed(1) +
+        " m reference path on shared scans   ·   " +
+        n +
+        " of " +
+        data.scans +
+        " scans paired   ·   " +
+        data.rate +
+        "× replay",
+    );
+    const diff = alg[0].ate_rmse_m - alg[1].ate_rmse_m;
+    const who = diff < 0 ? "SLAM Toolbox" : "Cartographer";
+    put(
+      "summary",
+      (Math.abs(diff) < 0.00005
+        ? "Position RMSE is tied at display precision."
+        : who + " has " + cm(Math.abs(diff)) + " lower position RMSE on these shared scans.") +
+        " Paired coverage is " +
+        (100 * data.coverage).toFixed(1) +
+        "%. " +
+        (data.coverage < 0.9
+          ? "Missing samples can change the result. Inspect coverage before drawing conclusions."
+          : "Compare peak and relative error as well as the average."),
+    );
+    put(
+      "order",
+      "Replay order · " +
+        (data.order[0] === "sync"
+          ? "SLAM Toolbox then Cartographer."
+          : "Cartographer then SLAM Toolbox."),
+    );
+    put(
+      "audit",
+      "Matched sensor streams   /   " +
+        data.audit.expected["/scan"].count +
+        " laser scans and " +
+        data.audit.expected["/odom"].count +
+        " wheel messages per replay.",
+    );
+    put(
+      "coverage",
+      "Largest gap between scored samples: " +
+        data.max_gap_s.toFixed(3) +
+        " s. The scored span covers " +
+        (data.time_span_fraction * 100).toFixed(2) +
+        "% of recording time. Estimates must share a scan timestamp. References are exact or interpolated across gaps of at most 100 ms.",
+    );
+    put(
+      "origin",
+      data.source.name +
+        " · " +
+        (data.source.timing || "Recorded timestamps") +
+        " · " +
+        (data.source.origin || "Reference and mapper share the starting frame."),
+    );
+    if (data.verification) {
+      const check = data.verification;
+      const note = document.createElement("aside");
+      note.textContent =
+        "Reverse-order check · " +
+        (check.identical
+          ? "Both trajectory files and the paired errors matched byte for byte."
+          : "The output files differed. Inspect verification.json.") +
+        " Independent recalculation from the published TUM poses differed by at most " +
+        check.max_numeric_difference_m.toExponential(2) +
+        " m. This checks arithmetic, not sensor accuracy.";
+      el("repeat").append(note);
+    }
+    function line(id, txt) {
+      let c = document.createElement("code");
+      c.textContent = txt;
+      el(id).append(c);
+    }
+    for (let [k, v] of Object.entries(data.audit.expected))
+      line("digests", k + "  SHA-256  " + v.sha256);
+    for (let [k, v] of Object.entries(data.bag_sha256)) line("source", k + "  SHA-256  " + v);
+    if (data.source.archive_sha256) {
+      line("source", "Source archive  SHA-256  " + data.source.archive_sha256);
+      line("source", data.source.url);
+    }
+    function row(name, fmt) {
+      let tr = el("scores").insertRow();
+      tr.insertCell().textContent = name;
+      alg.forEach((a, i) => (tr.insertCell().textContent = fmt(a, i)));
+    }
+    for (let [name, k] of [
+      ["Position RMSE", "ate_rmse_m"],
+      ["Median position error", "median_m"],
+      ["95th percentile", "p95_m"],
+      ["Worst position error", "max_m"],
+      ["Error at last shared scan", "end_m"],
+      ["Relative translation RMSE · 1 s", "rpe_rmse_m"],
+    ])
+      row(name, (a) => (a[k] == null ? "—" : cm(a[k])));
+    row("Peak at", (a) => a.peak_s.toFixed(2) + " s");
+    row("Heading RMSE", (a) => a.yaw_rmse_deg.toFixed(3) + "°");
+    row("Relative heading RMSE · 1 s", (a) =>
+      a.rpe_yaw_deg == null ? "—" : a.rpe_yaw_deg.toFixed(3) + "°",
+    );
+    row("Valid relative intervals", (a) => a.rpe_pairs);
+    row("Output poses / scan matches", (a) => a.poses + " / " + a.scan_matches);
+    row(
+      "Known area / grid cell",
+      (_, i) => data.maps[i].known.toFixed(1) + " m² / " + cm(data.maps[i].resolution),
+    );
+    function canvas(id) {
+      const c = el(id),
+        w = c.clientWidth,
+        h = c.clientHeight;
+      c.width = w * 2;
+      c.height = h * 2;
+      const ctx = c.getContext("2d");
+      ctx.scale(2, 2);
+      return [ctx, w, h];
+    }
+    function path(ctx, points, color, width = 2) {
+      ctx.lineJoin = "round";
+      ctx.lineCap = "round";
+      ctx.beginPath();
+      for (let p of points) ctx.lineTo(...p);
+      ctx.strokeStyle = color;
+      ctx.lineWidth = width;
+      ctx.stroke();
+    }
+    const maps = data.maps.map((m, i) => {
+      put("ate" + i, cm(alg[i].ate_rmse_m));
+      let im = new Image();
+      im.onload = draw;
+      im.src = "data:image/png;base64," + m.image;
+      return im;
+    });
+    function map(i, k) {
+      const [ctx, w, h] = canvas("map" + i),
+        m = data.maps[i],
+        both = data.maps;
+      const x = Math.min(...both.map((v) => v.x)),
+        y = Math.min(...both.map((v) => v.y));
+      const dx = Math.max(...both.map((v) => v.x + v.w)) - x,
+        dy = Math.max(...both.map((v) => v.y + v.h)) - y;
+      const scale = Math.min(w / dx, h / dy),
+        xy = ([a, b]) => [w / 2 + (a - x - dx / 2) * scale, h / 2 - (b - y - dy / 2) * scale];
+      ctx.imageSmoothingEnabled = false;
+      if (maps[i].complete)
+        ctx.drawImage(maps[i], ...xy([m.x, m.y + m.h]), m.w * scale, m.h * scale);
+      path(ctx, data.routes[i].map(xy), colors[i], 3);
+      ctx.setLineDash([4, 3]);
+      path(ctx, data.routes[2].map(xy), "#142c41", 1.4);
+      const p = data.routes[i][k];
+      ctx.translate(...xy(p));
+      ctx.rotate(-p[2]);
+      ctx.setLineDash([]);
+      path(
+        ctx,
+        [
+          [10, 0],
+          [-7, 6],
+          [-4, 0],
+          [-7, -6],
+          [10, 0],
+        ],
+        "white",
+        2,
+      );
+      ctx.fillStyle = colors[i];
+      ctx.fill();
+      put(
+        "point" + i,
+        "Position " +
+          data.position[i][k].toFixed(2) +
+          " cm   ·   Heading " +
+          data.heading[i][k].toFixed(2) +
+          "°",
+      );
+    }
+    function chart(id, series, k, units) {
+      const [ctx, w, h] = canvas(id),
+        left = 56,
+        bottom = h - 27;
+      let hi = 0,
+        lo = 0;
+      for (let s of series)
+        for (let v of s) {
+          hi = Math.max(hi, v);
+          lo = Math.min(lo, v);
+        }
+      hi = hi || 0.01;
+      const end = id === "distribution" ? 100 : time[n - 1],
+        x = (v) => left + (v / end) * (w - left - 18),
+        y = (v) => bottom - ((bottom - 12) * (v - lo)) / (hi - lo);
+      ctx.font = "11px system-ui";
+      ctx.fillStyle = "#475f72";
+      for (let i = 0; i <= 4; i++) {
+        const v = lo + ((hi - lo) * i) / 4;
+        path(
+          ctx,
+          [
+            [left, y(v)],
+            [w - 18, y(v)],
+          ],
+          "#dbe4ea",
+          1,
+        );
+        ctx.textAlign = "right";
+        ctx.fillText(v.toFixed(1) + units, left - 5, y(v) + 4);
+        ctx.textAlign = "center";
+        ctx.fillText(
+          ((end * i) / 4).toFixed(1) + (id === "distribution" ? "%" : "s"),
+          x((end * i) / 4),
+          h - 6,
+        );
+      }
+      series.forEach((s, i) =>
+        path(
+          ctx,
+          s.map((v, j) => [x(id === "distribution" ? (j * 100) / (n - 1) : time[j]), y(v)]),
+          colors[i],
+          1.7,
+        ),
+      );
+      if (k != null)
+        path(
+          ctx,
+          [
+            [x(time[k]), 12],
+            [x(time[k]), bottom],
+          ],
+          "#18304b",
+          1,
+        );
+    }
+    const sorted = data.position.map((s) => [...s].sort((a, b) => a - b));
+    function draw() {
+      let k = Number(slider.value);
+      put("cursor", time[k].toFixed(2) + " s   /   " + (k + 1) + " of " + n);
+      map(0, k);
+      map(1, k);
+      chart("error", data.position, k, " cm");
+      chart("yaw", data.heading, k, "°");
+      chart("distribution", sorted, null, " cm");
+    }
+    el("peak").onclick = () => {
+      let peak = 0;
+      for (let a of data.position) for (let v of a) peak = Math.max(peak, v);
+      slider.value = Math.max(...data.position.map((a) => a.indexOf(peak)));
+      draw();
+    };
+    slider.oninput = draw;
+    window.onresize = draw;
+    window.onbeforeprint = draw;
+    window.onafterprint = draw;
+    draw();
+  </script>
+</html>
