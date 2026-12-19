@@ -1,0 +1,6 @@
+cmake_minimum_required(VERSION 3.8)
+project(slam_benchmark)
+find_package(ament_cmake REQUIRED)
+install(PROGRAMS run DESTINATION lib/${PROJECT_NAME})
+install(FILES dataset.py evaluate.py DESTINATION lib/${PROJECT_NAME})
+ament_package()
