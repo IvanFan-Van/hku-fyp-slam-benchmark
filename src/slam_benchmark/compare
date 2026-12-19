@@ -1,0 +1,79 @@
+#!/usr/bin/env python3
+"""Record one Gazebo drive, then run each mapper in a fresh ROS graph."""
+import argparse
+import os
+import shutil
+import subprocess
+import sys
+import time
+from pathlib import Path
+
+from run_context import process
+
+
+def record(bag, gui):
+    import rclpy
+    from simulation import Simulation
+    from sensor_msgs.msg import LaserScan
+    from rclpy.qos import qos_profile_sensor_data
+    from nav_msgs.msg import Odometry
+
+    launch = ['ros2','launch','robot_description','spawn_robot.launch.py',
+              'odometry_source:=0','gui:='+str(gui).lower()]
+    topics = ['/scan','/tf','/tf_static','/odom','/ground_truth/odom','/cmd_vel']
+    with process(launch):
+        rclpy.init()
+        node = rclpy.create_node('benchmark_drive')
+        try:
+            sim = Simulation(node)
+            seen = set()
+            for topic,kind in [('/scan',LaserScan),('/odom',Odometry)]:
+                node.create_subscription(kind,topic,lambda m,k=topic: seen.add(k),qos_profile_sensor_data)
+            with process(['ros2','bag','record','--use-sim-time','-o',str(bag),*topics]) as writer:
+                def ready():
+                    if writer.poll() is not None:
+                        raise RuntimeError('rosbag2 recorder stopped')
+                    return len(seen)==2 and all(any('recorder' in sub.node_name
+                        for sub in node.get_subscriptions_info_by_topic(t)) for t in topics)
+                sim.drive(ready)
+        finally:
+            node.destroy_node()
+            rclpy.shutdown()
+
+
+def main():
+    parser = argparse.ArgumentParser()
+    parser.add_argument('--out',type=Path,default=Path(time.strftime('results/compare-%Y%m%d-%H%M%S')))
+    parser.add_argument('--bag',type=Path)
+    parser.add_argument('--headless',action='store_true')
+    parser.add_argument('--rate',type=float,default=1.)
+    args = parser.parse_args()
+    os.environ.update(ROS_DOMAIN_ID='92',ROS_LOCALHOST_ONLY='1',
+                      GAZEBO_MASTER_URI='http://localhost:11492',GAZEBO_MODEL_DATABASE_URI='')
+    args.out.mkdir(parents=True)
+    bag = args.bag or args.out/'bag'
+    if not args.bag:
+        record(bag,not args.headless)
+    from comparison import compare, reference
+    truth,scans = reference(bag)
+    shutil.copyfile(Path(__file__).with_name('planar.lua'),args.out/'planar.lua')
+    for domain,name in enumerate(['sync','cartographer'],93):
+        print('Replaying',bag,name,flush=True)
+        subprocess.run([sys.executable,str(Path(__file__).with_name('run')),
+                        '--algorithm',name,'--bag',str(bag),'--out',str(args.out/name),
+                        '--rate',str(args.rate)],check=True,
+                       env=dict(os.environ,ROS_DOMAIN_ID=str(domain)))
+    compare(bag,args.out,truth,scans,args.rate)
+    if not args.headless:
+        import tkinter as tk
+        window = tk.Tk()
+        window.title('SLAM comparison | '+str(args.out))
+        plot = tk.PhotoImage(file=str(args.out/'comparison.png'))
+        if plot.width()>window.winfo_screenwidth() or plot.height()>window.winfo_screenheight()-70:
+            plot = plot.subsample(2)
+        tk.Label(window,image=plot).pack()
+        window.mainloop()
+
+
+if __name__ == '__main__':
+    main()

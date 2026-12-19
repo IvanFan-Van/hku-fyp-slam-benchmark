@@ -1,6 +1,6 @@
 cmake_minimum_required(VERSION 3.8)
 project(slam_benchmark)
 find_package(ament_cmake REQUIRED)
-install(PROGRAMS run gazebo_demo DESTINATION lib/${PROJECT_NAME})
-install(FILES simulation.py replay.py benchmark.rviz run_context.py dataset.py evaluate.py DESTINATION lib/${PROJECT_NAME})
+install(PROGRAMS compare run gazebo_demo DESTINATION lib/${PROJECT_NAME})
+install(FILES comparison.py planar.lua simulation.py replay.py benchmark.rviz run_context.py dataset.py evaluate.py DESTINATION lib/${PROJECT_NAME})
 ament_package()

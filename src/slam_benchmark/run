@@ -6,7 +6,7 @@ from pathlib import Path
 import rclpy
 from rclpy.time import Time
 from rclpy.qos import qos_profile_sensor_data
-from geometry_msgs.msg import PoseWithCovarianceStamped
+from geometry_msgs.msg import PoseWithCovarianceStamped, PoseStamped
 from nav_msgs.msg import OccupancyGrid
 from ament_index_python.packages import get_package_prefix
 from dataset import demo
@@ -19,15 +19,16 @@ from simulation import Simulation
 def execute(args):
     node = rclpy.create_node('slam_benchmark')
     sim = Simulation(node) if args.gazebo else None
+    carto = args.algorithm == "cartographer"
     poses = {}
     grid = None
 
     def record(msg):
         if sim:
             sim.trace("estimate",msg)
-        poses[Time.from_msg(msg.header.stamp).nanoseconds] = msg.pose.pose
+        poses[Time.from_msg(msg.header.stamp).nanoseconds] = msg.pose if carto else msg.pose.pose
 
-    node.create_subscription(PoseWithCovarianceStamped,args.pose,record,qos_profile_sensor_data)
+    node.create_subscription(PoseStamped if carto else PoseWithCovarianceStamped,args.pose,record,qos_profile_sensor_data)
     def record_map(msg):
         nonlocal grid
         grid = msg
@@ -48,9 +49,11 @@ def execute(args):
     elif args.live:
         spin(args.live)
     else:
-        spin(.6)
+        if carto:
+            spin(10,lambda: node.count_subscribers("/scan") and node.count_subscribers("/odom"))
+        spin(1.0)
         with process(['ros2','bag','play',str(args.bag),'--clock','--rate',str(args.rate),
-                      '--topics','/scan','/tf','/tf_static']) as player:
+                      '--topics','/odom','/scan','/tf','/tf_static']) as player:
             while player.poll() is None:
                 rclpy.spin_once(node,timeout_sec=.05)
             if player.returncode:
@@ -72,11 +75,15 @@ def main():
     parser.add_argument('--labels',type=Path)
     parser.add_argument('--rate',type=float,default=1.)
     parser.add_argument('--out',type=Path,default=Path('results')/time.strftime('%Y%m%d-%H%M%S'))
-    parser.add_argument('--algorithm',choices=['sync','async','external'],default='sync')
+    parser.add_argument('--algorithm',choices=['sync','async','cartographer','external'],default='sync')
     parser.add_argument('--pose',default='/pose')
     parser.add_argument('--map',default='/map')
     parser.add_argument('--sim-time',action='store_true')
     args = parser.parse_args()
+    if args.algorithm == "cartographer":
+        if not args.bag and not args.live:
+            parser.error("Cartographer requires --bag or --live with /odom")
+        args.pose = "/tracked_pose"
     args.out.mkdir(parents=True)
     if not args.live and not args.bag and not args.gazebo:
         demo(args.out)
@@ -86,9 +93,18 @@ def main():
     try:
         if args.algorithm == 'external':
             result = execute(args)
+        elif args.algorithm == "cartographer":
+            folder = Path(get_package_prefix('cartographer_ros'))/'lib/cartographer_ros'
+            clock = ['--ros-args','-p','use_sim_time:='+str(bool(args.bag or args.sim_time)).lower()]
+            mapper = [str(folder/'cartographer_node'),'-configuration_directory',
+                      str(Path(__file__).absolute().parent),'-configuration_basename','planar.lua']
+            grid = [str(folder/'cartographer_occupancy_grid_node'),'-resolution','0.05',
+                    '-publish_period_sec','0.35']
+            with process(mapper+clock),process(grid+clock):
+                result = execute(args)
         else:
             exe = Path(get_package_prefix('slam_toolbox'))/'lib/slam_toolbox'/f'{args.algorithm}_slam_toolbox_node'
-            params = dict(base_frame='base_footprint',minimum_time_interval=0.0,
+            params = dict(scan_queue_size=30,base_frame='base_footprint',minimum_time_interval=0.0,
                           minimum_travel_distance=.04,minimum_travel_heading=.02,
                           map_update_interval=.35,max_laser_range=12.0,
                           use_sim_time=str(bool(args.bag or args.sim_time)).lower())
