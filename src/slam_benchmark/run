@@ -18,6 +18,11 @@ from run_context import process
 
 def execute(args):
     node = rclpy.create_node('slam_benchmark')
+    if args.onboard:
+        from onboard import RobotInputs, LaserInputs
+        inputs = LaserInputs(node) if args.laser_only else RobotInputs(node)
+        args.map = '/benchmark/map'
+        args.pose = '/benchmark'+args.pose
     sim = None
     if args.gazebo:
         from simulation import Simulation
@@ -94,6 +99,8 @@ def main():
     source.add_argument('--gazebo',action='store_true',help=argparse.SUPPRESS)
     source.add_argument('--bag',type=Path)
     source.add_argument('--live',type=float,metavar='SECONDS')
+    parser.add_argument('--onboard',action='store_true')
+    parser.add_argument('--laser-only',action='store_true')
     parser.add_argument('--panel',action='store_true',help='Show the live map on this display')
     parser.add_argument('--route',default='Free drive')
     parser.add_argument('--labels',type=Path)
@@ -108,6 +115,12 @@ def main():
         if not args.bag and not args.live:
             parser.error("Cartographer requires --bag or --live with /odom")
         args.pose = "/tracked_pose"
+    remaps = []
+    if args.onboard:
+        if not args.live or args.algorithm == 'external':
+            parser.error('--onboard requires a built-in live mapper')
+        from onboard import mapper_remaps
+        remaps = mapper_remaps()
     args.out.mkdir(parents=True)
     if not args.live and not args.bag and not args.gazebo:
         demo(args.out)
@@ -124,7 +137,7 @@ def main():
                       str(Path(__file__).absolute().parent),'-configuration_basename','planar.lua']
             grid = [str(folder/'cartographer_occupancy_grid_node'),'-resolution','0.05',
                     '-publish_period_sec','0.35']
-            with process(mapper+clock),process(grid+clock):
+            with process(mapper+clock+remaps),process(grid+clock+remaps):
                 result = execute(args)
         else:
             exe = Path(get_package_prefix('slam_toolbox'))/'lib/slam_toolbox'/f'{args.algorithm}_slam_toolbox_node'
@@ -135,7 +148,7 @@ def main():
             cmd = [str(exe),'--ros-args']
             for key,value in params.items():
                 cmd.extend(['-p',f'{key}:={value}'])
-            with process(cmd):
+            with process(cmd+remaps):
                 result = execute(args)
     finally:
         rclpy.shutdown()

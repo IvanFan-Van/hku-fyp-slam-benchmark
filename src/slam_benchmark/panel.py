@@ -2,6 +2,7 @@
 """Touch display for individual online mapping sessions."""
 from math import atan2, cos, sin, degrees
 from pathlib import Path
+import os
 import subprocess
 import sys
 import time
@@ -93,10 +94,14 @@ class LiveView:
 
 
 def main():
+    onboard = '--onboard' in sys.argv
+    laser = '--laser-only' in sys.argv
+    if onboard:
+        os.environ.update(ROS_DOMAIN_ID='42',ROS_LOCALHOST_ONLY='1')
     root = window('Robot SLAM')
     runs = Path.home()/'SLAM Runs'
     runs.mkdir(exist_ok=True)
-    text(root,'Live mapping',18).pack(pady=8)
+    text(root,'Live mapping   |   Laser odometry' if laser else 'Live mapping',18).pack(pady=8)
     text(root,'Choose a mapper, then drive the robot with your own controller.',10).pack()
     controls = tk.Frame(root,bg=BG)
     controls.pack(pady=10)
@@ -122,7 +127,7 @@ def main():
         with (runs/'last-run.log').open('w') as log:
             result = subprocess.run([sys.executable,str(Path(__file__).with_name('run')),
                 '--live','3600','--algorithm',ALGORITHMS[name],'--out',str(folder),
-                '--panel','--route',route.get()],stdout=log,stderr=subprocess.STDOUT)
+                '--panel','--route',route.get()]+(['--onboard'] if onboard else [])+(['--laser-only'] if laser else []),stdout=log,stderr=subprocess.STDOUT)
         root.deiconify()
         history()
         if result.returncode:
