@@ -1,0 +1,221 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <meta name="session" content="__SESSION__" />
+    <title>SLAM Studio</title>
+    <link rel="icon" href="/mark.svg" />
+    <link rel="stylesheet" href="/style.css" />
+    <script type="module" src="/app.js"></script>
+  </head>
+  <body>
+    <header>
+      <div class="wrap nav">
+        <a href="#analysis" class="brand"
+          ><img src="/mark.svg" alt="" width="32" height="32" />SLAM Studio</a
+        >
+        <nav>
+          <a href="#analysis"><i data-i="layout-grid"></i>Analysis</a
+          ><a href="#history"><i data-i="history"></i>Run history</a
+          ><a href="#guide"><i data-i="book-open"></i>Guide</a>
+        </nav>
+        <div class="push controls">
+          <span id="connection"><b class="dot"></b>Local workspace</span>
+          <button id="theme" aria-label="Switch color theme" title="Switch color theme">
+            <i data-i="moon"></i>
+          </button>
+          <button class="primary" id="new"><i data-i="plus"></i>New benchmark</button>
+        </div>
+      </div>
+    </header>
+    <main class="wrap">
+      <div id="job" hidden role="status"></div>
+      <div id="loading" role="status">Opening workspace…</div>
+      <div id="analysis" hidden>
+        <div class="heading">
+          <div>
+            <div class="row">
+              <button id="pick" title="Choose a saved run">
+                <h1 id="name"></h1>
+                <i data-i="chevron-down"></i></button
+              ><button id="badge"></button>
+            </div>
+            <div class="meta" id="meta"></div>
+          </div>
+          <div class="row actions">
+            <button id="repeat" class="outline" title="Run both algorithms again on this recording">
+              <i data-i="repeat-2"></i>Rerun</button
+            ><button id="report" class="outline">
+              <i data-i="file-text"></i>Full report<i data-i="arrow-up-right"></i></button
+            ><button id="export" class="outline"><i data-i="download"></i>Export</button>
+          </div>
+        </div>
+        <div class="dashboard">
+          <section class="panel map" id="mapPanel">
+            <div class="row bar">
+              <h2>Trajectory replay</h2>
+              <div class="seg push" id="view">
+                <button data-mode="overlay" aria-pressed="true"><i data-i="layers"></i>Overlay</button
+                ><button data-mode="split" aria-pressed="false"><i data-i="columns-2"></i>Split</button>
+              </div>
+              <button id="expand" aria-label="Expand map" title="Expand map (F)">
+                <i data-i="maximize"></i>
+              </button>
+            </div>
+            <div class="scene" id="scene">
+              <canvas
+                id="map"
+                aria-label="Recorded occupancy map and paired trajectories"
+                tabindex="0"
+              ></canvas>
+              <div class="legend" id="layers"></div>
+              <div class="zoom">
+                <button data-zoom="1.3" aria-label="Zoom in" title="Zoom in">
+                  <i data-i="plus"></i></button
+                ><button data-zoom="0.76923" aria-label="Zoom out" title="Zoom out">
+                  <i data-i="minus"></i></button
+                ><button id="fit" title="Fit map" aria-label="Fit map"><i data-i="focus"></i></button>
+              </div>
+              <button id="base" title="Change the underlying occupancy grid"></button>
+            </div>
+            <div class="row timeline">
+              <button id="play" aria-label="Play" title="Play or pause (Space)">
+                <i data-i="play"></i>
+              </button>
+              <output id="now">0:00</output>
+              <input type="range" id="time" min="0" step="1" aria-label="Replay timestamp" />
+              <output id="end"></output>
+              <select id="speed" aria-label="Animation speed" title="Trajectory playback speed">
+                <option value=".5">0.5×</option>
+                <option value="1" selected>1×</option>
+                <option value="2">2×</option>
+                <option value="5">5×</option>
+                <option value="10">10×</option>
+              </select>
+            </div>
+          </section>
+          <section class="panel metrics">
+            <div class="bar row">
+              <h2>Performance</h2>
+              <button id="explain" class="push" aria-label="Explain metrics" title="Explain metrics">
+                <i data-i="circle-help"></i>
+              </button>
+            </div>
+            <div id="metrics"></div>
+            <button id="allMetrics" class="link">View all metrics<i data-i="arrow-right"></i></button>
+          </section>
+        </div>
+        <section class="panel chart">
+          <div class="row bar">
+            <h2 id="chartTitle">Position error</h2>
+            <div class="seg push" id="series">
+              <button data-chart="position" aria-pressed="true">Position</button
+              ><button data-chart="heading" aria-pressed="false">Heading</button
+              ><button data-chart="distribution" aria-pressed="false">Distribution</button>
+            </div>
+            <button id="peak" class="outline" title="Go to the largest absolute error">
+              <i data-i="target"></i>Peak error
+            </button>
+          </div>
+          <div class="lineMeta" id="lineMeta"></div>
+          <div class="plot">
+            <canvas id="plot" aria-label="Measurement chart. Select a time to update the map."></canvas>
+            <div id="tooltip" hidden></div>
+          </div>
+        </section>
+        <section class="panel bottom" id="details">
+          <div class="bar row">
+            <h2>Run details</h2>
+            <button id="audit" class="outline push"><i data-i="fingerprint"></i>Input audit</button>
+          </div>
+          <div id="detailsText"></div>
+        </section>
+      </div>
+      <div id="history" hidden>
+        <div class="heading">
+          <div>
+            <h1>Run history</h1>
+            <p>Select two runs to compare their results, or open one to inspect the map.</p>
+          </div>
+        </div>
+        <div class="panel listing">
+          <div class="row filters">
+            <label
+              ><i data-i="search"></i
+              ><input
+                type="search"
+                placeholder="Search runs"
+                aria-label="Search runs"
+                id="search" /></label
+            ><select aria-label="Filter runs" id="filter">
+              <option value="all">All runs</option>
+              <option value="verified">Verified inputs</option>
+              <option value="reference">With reference</option>
+              <option value="unlabelled">No reference</option>
+              <option value="star">Starred</option></select
+            ><select id="sort" aria-label="Sort runs">
+              <option value="date">Newest first</option>
+              <option value="coverage">Highest coverage</option>
+              <option value="title">Run name</option></select
+            ><button class="outline" id="compareRuns" disabled>Compare runs</button
+            ><span id="count" class="push"></span>
+          </div>
+          <div id="runs"></div>
+        </div>
+      </div>
+      <div id="guide" hidden>
+        <div class="heading"><h1>Workspace guide</h1></div>
+        <section class="panel prose">
+          <h2>Compare your first run</h2>
+          <p>
+            Choose <b>New benchmark</b> and select <b>Quick example</b> for a short indoor simulation.
+            For the published 42 m sequence, choose <b>IPBLab</b>. Both run locally without a robot. The
+            previous result stays visible while the new one runs.
+          </p>
+          <h2>Read the map</h2>
+          <p>
+            The last published grid stays fixed. The timeline starts at the largest position error or
+            separation. The arrows follow recorded estimates at the selected time. Blue represents SLAM
+            Toolbox, orange represents Cartographer and a dashed line shows the reference. Click legend
+            labels to hide a route. Use the map selector to change grids or choose Split for a
+            synchronized side-by-side view.
+          </p>
+          <h2>Understand the comparison</h2>
+          <p>
+            Only measurements at shared scan times count. Lower errors are better. Check how much of the
+            recording is represented before interpreting the results. A subscriber verifies the laser and
+            wheel streams during replay. The audit cannot tell which messages a mapper processed
+            internally.
+          </p>
+          <h2>Use another recording</h2>
+          <p>
+            Select a ROS 2 SQLite bag folder containing metadata.yaml and a .db3 database. Include /scan,
+            /odom, /tf and /tf_static with odom → base_footprint → laser. Exclude any map transform from
+            earlier runs. For absolute errors include /ground_truth/odom with the robot stationary at the
+            origin at startup. Without a reference the chart shows disagreement, not accuracy.
+          </p>
+          <h2>Export and reproduce</h2>
+          <p>
+            Full report opens a standalone file with an interactive timeline and print support. Export
+            downloads the report, figure, metrics or CSV data. For a repeatability check, rerun the same
+            recording with the algorithm order reversed.
+          </p>
+          <h2>Keyboard shortcuts</h2>
+          <p>
+            <kbd>Space</kbd> Play or pause　 <kbd>←</kbd> <kbd>→</kbd> Step through scans　
+            <kbd>F</kbd> Expand map　 <kbd>Esc</kbd> Close
+          </p>
+        </section>
+      </div>
+    </main>
+    <dialog id="dialog" aria-labelledby="dialogTitle">
+      <div class="row bar">
+        <h2 id="dialogTitle"></h2>
+        <button id="close" class="push" aria-label="Close"><i data-i="x"></i></button>
+      </div>
+      <div id="body"></div>
+    </dialog>
+    <div id="toast" role="status" hidden></div>
+  </body>
+</html>
