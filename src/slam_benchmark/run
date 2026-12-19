@@ -14,11 +14,18 @@ from evaluate import report
 
 
 from run_context import process
-from simulation import Simulation
+
 
 def execute(args):
     node = rclpy.create_node('slam_benchmark')
-    sim = Simulation(node) if args.gazebo else None
+    sim = None
+    if args.gazebo:
+        from simulation import Simulation
+        sim = Simulation(node)
+    screen = None
+    if args.panel:
+        from panel import LiveView
+        screen = LiveView(args.algorithm,args.route)
     carto = args.algorithm == "cartographer"
     poses = {}
     grid = None
@@ -36,10 +43,18 @@ def execute(args):
             sim.record_map(msg)
 
     node.create_subscription(OccupancyGrid,args.map,record_map,qos_profile_sensor_data)
+    def update():
+        rclpy.spin_once(node,timeout_sec=.05)
+        if screen:
+            screen.refresh(grid,poses)
+
+    def stopped():
+        return screen and screen.finished
+
     def spin(seconds, done=lambda: False):
         until = time.monotonic()+seconds
-        while time.monotonic()<until and not done():
-            rclpy.spin_once(node,timeout_sec=.05)
+        while time.monotonic()<until and not done() and not stopped():
+            update()
 
     spin(10,lambda: node.count_publishers(args.pose)>0 and node.count_publishers(args.map)>0)
     if not node.count_publishers(args.pose):
@@ -47,6 +62,10 @@ def execute(args):
     if sim:
         sim.drive(lambda: poses and grid is not None)
     elif args.live:
+        if screen:
+            spin(30,lambda: grid is not None and bool(poses))
+            if not stopped() and (grid is None or not poses):
+                raise RuntimeError("No map or pose. Check laser, odometry and TF.")
         spin(args.live)
     else:
         if carto:
@@ -54,10 +73,13 @@ def execute(args):
         spin(1.0)
         with process(['ros2','bag','play',str(args.bag),'--clock','--rate',str(args.rate),
                       '--topics','/odom','/scan','/tf','/tf_static']) as player:
-            while player.poll() is None:
-                rclpy.spin_once(node,timeout_sec=.05)
+            while player.poll() is None and not stopped():
+                update()
             if player.returncode:
                 raise RuntimeError('Bag playback failed')
+    if screen:
+        screen.close()
+        screen = None
     spin(1.2)
     if not poses or grid is None:
         raise RuntimeError(f'Got {len(poses)} poses and map received={grid is not None}. Check TF and topics.')
@@ -72,6 +94,8 @@ def main():
     source.add_argument('--gazebo',action='store_true',help=argparse.SUPPRESS)
     source.add_argument('--bag',type=Path)
     source.add_argument('--live',type=float,metavar='SECONDS')
+    parser.add_argument('--panel',action='store_true',help='Show the live map on this display')
+    parser.add_argument('--route',default='Free drive')
     parser.add_argument('--labels',type=Path)
     parser.add_argument('--rate',type=float,default=1.)
     parser.add_argument('--out',type=Path,default=Path('results')/time.strftime('%Y%m%d-%H%M%S'))

@@ -81,3 +81,44 @@ def report(messages,grid,args):
     data = json.dumps(stats,indent=2)
     (out/'metrics.json').write_text(data+'\n')
     print(data,out.resolve())
+
+
+def compare_drives(folders,output):
+    """Compare separate physical drives without treating their clocks as synchronized."""
+    import time
+    import matplotlib
+    matplotlib.use('Agg')
+    import matplotlib.pyplot as plt
+    from nav_msgs.msg import OccupancyGrid
+    from rclpy.serialization import deserialize_message
+
+    fig,axes = plt.subplots(1,2,figsize=(11,5.6),facecolor='#f4f7fb')
+    fig.subplots_adjust(top=.71,bottom=.14)
+    limits = []
+    for ax,folder,color in zip(axes,folders,['#0068c8','#ce5010']):
+        poses = read_labels(folder/'trajectory.csv')
+        xy = np.array(list(poses.values()))[:,:2]
+        distance = np.linalg.norm(np.diff(xy,axis=0),axis=1).sum()
+        gap = np.linalg.norm(xy[-1]-xy[0])
+        elapsed = (max(poses)-min(poses))/1e9
+        msg = deserialize_message((folder/'map.cdr').read_bytes(),OccupancyGrid)
+        info = msg.info
+        x,y = info.origin.position.x,info.origin.position.y
+        data = np.asarray(msg.data).reshape(info.height,info.width)
+        extent = (x,x+info.width*info.resolution,y,y+info.height*info.resolution)
+        limits.append(extent)
+        ax.imshow(np.ma.masked_less(data,0),cmap='Greys',vmin=0,vmax=100,
+                  origin='lower',extent=extent,interpolation='nearest')
+        ax.plot(*xy.T,color=color,linewidth=2)
+        ax.set(xticks=[],yticks=[],facecolor='#c9d4df')
+        ax.set_title(folder.name+'\n'+f'{elapsed:.1f} s   /   Path {distance:.2f} m   /   End gap {gap:.2f} m',
+                     fontsize=11,color=color,pad=10)
+    for ax in axes:
+        ax.axis([fn(v) for fn,v in zip([min,max,min,max],zip(*limits))])
+    fig.suptitle('Separate drives   /   Estimated routes',fontsize=17,color='#19314b')
+    fig.text(.5,.045,'End gap measures drift only if you returned to the same starting point. No reference trajectory.',
+             ha='center',fontsize=11)
+    path = output/time.strftime('Drives-%Y%m%d-%H%M%S.png')
+    fig.savefig(path,dpi=130)
+    plt.close(fig)
+    return path
