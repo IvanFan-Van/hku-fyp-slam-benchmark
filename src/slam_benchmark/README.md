@@ -34,3 +34,20 @@ ros2 run slam_benchmark run --algorithm external --pose /pose --map /map \
 ## 结果
 
 report.png 展示地图、轨迹和误差，map.cdr 为序列化 OccupancyGrid，trajectory.csv 为估计位姿，metrics.json 保存统计。标签 CSV 与轨迹格式一致，每行 stamp_ns,x_m,y_m,yaw_rad，表头以 # 开头。按整数纳秒精确匹配，要求同一原点和朝向，无后处理对齐。位置 RMSE 和归一化航向差 RMSE 仅统计匹配项，对比时同时检查覆盖率。无标签时仅展示位移和地图统计。已知面积统计所有非未知栅格，不能衡量地图准确性。
+
+## Gazebo 自动评估
+
+在 ~/fyp 下执行，图形界面使用 WSLg。安装依赖后首次构建两个包。
+
+```bash
+source /opt/ros/humble/setup.bash
+colcon build --symlink-install --packages-up-to slam_benchmark
+source install/setup.bash
+ros2 run slam_benchmark gazebo_demo
+```
+
+使用 robot_description 的 spawn_robot.launch.py 和默认 slam_test.world，固定原点、零航向出生。请保持本机 ROS 域 91 和 Gazebo 端口 11491 空闲，每次运行一个实例。默认运行 sync，可选 --algorithm async。--headless 关闭 Gazebo 客户端、RViz 和结果窗口，仍需支持 Gazebo 相机渲染的环境。--out 指定新目录，默认写入 results/gazebo-时间戳。
+
+机器人等到首张地图、估计位姿和真值可用后，按仿真时间执行 16.5 秒的直行、转弯、倒车和停车动作。路线仅适用于该场景。RViz 白色占用点取自 /map，橙色为 Gazebo，蓝色为 SLAM。结束后关闭仿真，保留结果窗口。replay.gif 根据各时刻的栅格快照、真值和估计轨迹绘制，机器人符号表示真实位姿。
+
+轮编码器提供 odom TF，Gazebo P3D 的 /ground_truth/odom 单独保存为 ground_truth.csv。假定初始 world 与 map 重合。对每个 /pose 时间戳线性插值位置及展开后的航向，跳过范围外或间隔超过 100 ms 的插值，写入 labels.csv。比较 metrics.json 中 matched 和 poses 判断覆盖率。结果针对这段短路线，不衡量全场景地图精度。
