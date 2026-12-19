@@ -44,16 +44,25 @@ def record(bag, gui):
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument('--out',type=Path,default=Path(time.strftime('results/compare-%Y%m%d-%H%M%S')))
-    parser.add_argument('--bag',type=Path)
+    source = parser.add_mutually_exclusive_group()
+    source.add_argument('--bag',type=Path)
+    source.add_argument('--robot',type=int,metavar='SECONDS')
+    parser.add_argument('--domain',type=int,default=0)
+    parser.add_argument('--show-gazebo',action='store_true')
     parser.add_argument('--headless',action='store_true')
     parser.add_argument('--rate',type=float,default=1.)
     args = parser.parse_args()
-    os.environ.update(ROS_DOMAIN_ID='92',ROS_LOCALHOST_ONLY='1',
-                      GAZEBO_MASTER_URI='http://localhost:11492',GAZEBO_MODEL_DATABASE_URI='')
     args.out.mkdir(parents=True)
     bag = args.bag or args.out/'bag'
-    if not args.bag:
-        record(bag,not args.headless)
+    if args.robot:
+        os.environ.update(ROS_DOMAIN_ID=str(args.domain),ROS_LOCALHOST_ONLY='0')
+        from capture import capture
+        capture(bag,args.robot)
+    os.environ.update(ROS_DOMAIN_ID='92',ROS_LOCALHOST_ONLY='1',
+                      GAZEBO_MASTER_URI='http://localhost:11492',GAZEBO_MODEL_DATABASE_URI='')
+    if not args.bag and not args.robot:
+        record(bag,args.show_gazebo or not args.headless)
+    print('Checking recording',flush=True)
     from comparison import compare, reference
     truth,scans = reference(bag)
     shutil.copyfile(Path(__file__).with_name('planar.lua'),args.out/'planar.lua')
@@ -63,6 +72,7 @@ def main():
                         '--algorithm',name,'--bag',str(bag),'--out',str(args.out/name),
                         '--rate',str(args.rate)],check=True,
                        env=dict(os.environ,ROS_DOMAIN_ID=str(domain)))
+    print('Building report',flush=True)
     compare(bag,args.out,truth,scans,args.rate)
     if not args.headless:
         import tkinter as tk
