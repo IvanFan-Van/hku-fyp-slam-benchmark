@@ -4,7 +4,7 @@ Compare SLAM Toolbox and Cartographer on one recording in ROS 2 Humble. The Engl
 
 ## Offline demo
 
-On the configured Windows PC, open **SLAM Benchmark** on the desktop. Choose **IPBLab · Public dataset**, then **Compare algorithms**. Open **Full report** when both replays finish. No robot is required.
+On the configured Windows PC, open **SLAM Benchmark** on the desktop. In SLAM Studio choose **New benchmark → Quick example → Start benchmark**. For the longer public route choose **IPBLab**. Select **Split** to inspect both final maps and **Peak error** to jump to the largest discrepancy. No robot is required.
 
 For Ubuntu 22.04 with ROS 2 Humble, run from the repository root after installing the dependencies in the package manifests.
 
@@ -38,6 +38,6 @@ flowchart LR
 | Coordinate isolated runs and validate inputs | compare, run, audit.py, replay_qos.yaml |
 | Match timestamps and score planar motion | comparison.py, scoring.py |
 | Display evidence and verify repeats | plots.py, report.py, report.html, verify_repeat.py |
-| Control desktop or onboard sessions | desktop.py, panel.py, onboard.py |
+| Control desktop or onboard sessions | desktop.py, studio/, studio_data.py, studio_jobs.py, panel.py, onboard.py |
 
 Run the numerical tests with `python3 -m pytest -q src/slam_benchmark/test_scoring.py` in a sourced workspace. Keep results and recordings local. Each run writes a fresh directory below results/.

@@ -4,10 +4,13 @@ On this PC, double-click **SLAM Benchmark** on the Windows desktop. You can also
 
 ## First test
 
-1. Choose **IPBLab · Public dataset** and click **Compare algorithms**. The first run downloads 18 MB from the University of Bonn. Allow about six minutes. **Quick example** uses a shorter simulation recording.
-2. Wait for **Test complete**. Both algorithms process the same drive. The previous report stays on screen until the new one is ready.
-3. Click **Enlarge** to inspect the maps. **Help** explains the numbers. Use **Full report** to scrub through both trajectories and inspect the sensor audit. **Print / Save PDF** creates a printable copy. **Export** saves a portable HTML or PNG. Find Windows drives under /mnt in the file picker.
-4. Choose an earlier test from **Saved runs**. **Reuse recording** lets you run both algorithms on that same data again.
+1. Open **New benchmark**. Choose **Quick example** for a short Gazebo recording or **IPBLab** for the 42 m indoor route. The first IPBLab run downloads 18 MB from the University of Bonn. Allow about six minutes.
+2. Enter a run name, keep the default speed and select **Start benchmark**. Watch the stages above the last result. Both algorithms process the same recording. A completed comparison opens automatically.
+3. In **Analysis**, drag the timeline or click the error chart to inspect a scan. **Peak error** jumps to the largest absolute value across both algorithms. The arrows move over the final occupancy grids. **Split** shows both grids at a shared scale. Drag to pan, scroll to zoom and use the fit button to reset the view.
+4. Choose **View all metrics** for detailed measurements and **Input audit** for message counts and fingerprints. For runs with reference poses, **Full report** includes **Print / Save PDF**. **Export** downloads individual files through the browser.
+5. In **Run history**, star a result, filter by reference availability or select two runs and choose **Compare runs**. The dialog checks recording hashes when available. Different scan coverage can affect the comparison even if the recordings match. For another trial on the same recording, use **Rerun** and change **First mapper**.
+
+SLAM Studio runs on this computer. The desktop shortcut opens a Chrome or Edge app window using the WSL loopback server. Run names are saved with the results. Your browser profile remembers the color theme, starred runs and last opened result. To use a browser manually, run `python3 src/slam_benchmark/desktop.py --serve` from the sourced workspace and open the printed address. Stop that manual server with Ctrl+C when finished.
 
 Choose **Gazebo simulation** to watch a virtual robot drive. Gazebo closes automatically after recording. The two mapping runs follow, one at a time.
 
@@ -16,9 +19,9 @@ Choose **Gazebo simulation** to watch a virtual robot drive. Gazebo closes autom
 Ask the person who set up the robot to check the connection once. You need a ROS 2 robot with a 2D laser, wheel odometry and sensor transforms visible to this Ubuntu installation. A Wi-Fi connection alone does not guarantee discovery through WSL2.
 
 1. Start the sensors and stop other mapping and localization apps.
-2. Choose **Record my robot**, enter the recording duration and the ROS domain number from the robot setup. Click **Compare algorithms**. The app listens without sending movement commands.
+2. Choose **New benchmark → Manual recording**, enter the recording duration and the ROS domain number from the robot setup. Click **Start recording**. The app listens without sending movement commands.
 3. Keep the robot still while connecting. When the countdown begins, drive with your normal controller. For a simple repeatable test, mark the starting point and return to it before time runs out. Stop the robot yourself.
-4. If the connection fails, check **Connection guide**. Alternatively, use **Open a recording** and select a ROS 2 SQLite recording folder containing metadata.yaml and a .db3 file.
+4. If the connection fails, check the ROS topic requirements below. Alternatively, use **New benchmark → Open recording** and select a ROS 2 SQLite recording folder containing metadata.yaml and a .db3 file.
 
 ### For the person connecting the robot
 
