@@ -29,3 +29,14 @@ Provide /scan (LaserScan), /odom (Odometry), /tf and /tf_static. Use odom → ba
 With a reference path, lower position and yaw RMSE indicate closer agreement with the reference for this drive. Only shared scan timestamps count. Output counts depend on the algorithms' publishing strategies.
 
 Without a reference, the report shows estimated distance travelled, distance from start to finish, and separation between the estimates. A smaller start-to-finish distance suggests less drift only if the robot returned to its starting point. Agreement alone cannot establish accuracy. This measures mapping on recorded sensor data, not autonomous driving performance.
+
+## Onboard display
+
+On a configured ROS 2 Humble computer with a graphical session, run `ros2 run slam_benchmark panel.py` after sourcing the workspace and starting the sensors. The panel can also be launched with `python3 src/slam_benchmark/panel.py` from the repository root if the ROS and Python dependencies are available. Neither command starts Gazebo or controls the motors.
+
+1. Mark the start and heading. Choose **Free drive** or **Return to start**. These are instructions for a human driver.
+2. Tap **SLAM Toolbox** or **Cartographer**. Wait for the map. The blue line shows the estimated route and the orange arrow shows the current estimated pose.
+3. Drive with the robot's controller. Stop the robot yourself, then tap **Finish run**. Each session is limited to one hour.
+4. Repeat with the other mapper. Select the two saved drives and tap **Compare drives**. Runs and reports are stored under **SLAM Runs** in your home folder.
+
+The map, estimated route length and separation between estimated start and end positions are shown per drive. Different physical runs do not share timestamps or exact wheel motion. Use one recorded bag for a controlled, same-input comparison. Neither mode estimates absolute accuracy without an independent reference.
