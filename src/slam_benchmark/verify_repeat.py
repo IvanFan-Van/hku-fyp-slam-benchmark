@@ -8,6 +8,7 @@ from pathlib import Path
 from zipfile import ZipFile
 
 import numpy as np
+
 from ipblab import DIGEST, archive
 
 
@@ -21,14 +22,15 @@ def check_trial(folder, times, positions, rotations):
     idx = np.searchsorted(times, paired[:, 0])
     np.testing.assert_array_equal(times[idx], paired[:, 0])
     discrepancies = []
-    for column, mapper in enumerate(["sync", "cartographer"]):
+    names = scores.get("algorithms", ["sync", "cartographer"])
+    for column, mapper in enumerate(names):
         poses = np.loadtxt(folder / mapper / "trajectory.csv", delimiter=",", skiprows=1, ndmin=2)
         samples = poses[np.searchsorted(poses[:, 0], paired[:, 0])]
         np.testing.assert_array_equal(samples[:, 0], paired[:, 0])
         distance = np.abs(samples[:, 1] + 1j * samples[:, 2] - positions[idx])
         angle = np.angle(np.exp(1j * samples[:, 3]) / rotations[idx], deg=True)
         np.testing.assert_allclose(distance, paired[:, column + 1], rtol=0, atol=1e-9)
-        np.testing.assert_allclose(angle, paired[:, column + 3], rtol=0, atol=1e-9)
+        np.testing.assert_allclose(angle, paired[:, column + 1 + len(names)], rtol=0, atol=1e-9)
         np.testing.assert_allclose(
             np.linalg.norm(distance) / np.sqrt(len(distance)),
             scores[mapper]["ate_rmse_m"],
@@ -54,7 +56,7 @@ def verify(first, second):
         or a["order"] != b["order"][::-1]
     ):
         raise ValueError("Expected the same bag and speed, with opposite mapper order.")
-    files = ["errors.csv", "sync/trajectory.csv", "cartographer/trajectory.csv", "planar.lua"]
+    files = ["errors.csv", "planar.lua", *(name + "/trajectory.csv" for name in a["order"])]
     fingerprints = [
         {f: hashlib.sha256((root / f).read_bytes()).hexdigest() for f in files}
         for root in (first, second)

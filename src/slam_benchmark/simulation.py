@@ -74,7 +74,7 @@ class Simulation:
         if len(self.truth)%5 == 0:
             self.trace('reference',msg)
 
-    def drive(self,ready):
+    def drive(self,ready,route=None):
         deadline = time.monotonic()+120
         def step():
             if time.monotonic()>deadline:
@@ -86,11 +86,11 @@ class Simulation:
         # Timed in simulation seconds. No ground-truth pose feedback.
         start = max(self.truth)
         try:
-            for duration,v,w in [(1.,0.,0.),(4.,.4,0.),(3.,.24,.55),
-                                 (3.,-.24,-.55),(4.,-.4,0.),(1.5,0.,0.)]:
+            for duration,v,w in ([(1.,0.,0.)]+route+[(1.5,0.,0.)] if route else [(1.,0.,0.),(4.,.4,0.),(3.,.24,.55),
+                                 (3.,-.24,-.55),(4.,-.4,0.),(1.5,0.,0.)]):
                 end = start+int(duration*1e9)
                 msg = Twist()
-                msg.linear.x,msg.angular.z = v,w
+                msg.linear.x,msg.angular.z = float(v),float(w)
                 print(f'{duration}s  v={v} m/s  yaw rate={w} rad/s',flush=True)
                 last = 0
                 while (now:=next(reversed(self.truth))) < end:

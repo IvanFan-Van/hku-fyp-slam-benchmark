@@ -1,5 +1,5 @@
 import { icons } from "./icons.js";
-import { mapModel, drawMap, drawChart, series, clock, labels, colors } from "./charts.js";
+import { mapModel, drawMap, drawChart, series, clock, colors } from "./charts.js";
 const $ = (id) => document.getElementById(id);
 const icon = (name) => `<svg viewBox="0 0 24 24" aria-hidden="true">${icons[name]}</svg>`;
 document.querySelectorAll("[data-i]").forEach((el) => (el.outerHTML = icon(el.dataset.i)));
@@ -20,6 +20,10 @@ async function api(url, body) {
   if (!r.ok) throw Error((await r.json()).error);
   return url.startsWith("export") ? r.blob() : r.json();
 }
+const catalog = await api("catalog");
+const algorithmName = (id) => catalog.algorithms[id];
+const seriesColor = (i) => ["a", "barB", "teal", "purple"][i];
+let labels = [];
 let timeout;
 function toast(message) {
   $("toast").textContent = message;
@@ -70,7 +74,7 @@ function plot() {
     chart.values
       .map(
         (row, k) =>
-          `<span class="key" style="--color:var(--${k ? "barB" : "a"})">${data.reference ? labels[k] : "Separation"} <b>${i == null ? "" : fmt(row[i]) + chart.unit}</b></span>`,
+          `<span class="key" style="--color:var(--${seriesColor(k)})">${data.reference ? labels[k] : "Separation"} <b>${i == null ? "" : fmt(row[i]) + chart.unit}</b></span>`,
       )
       .join("");
 }
@@ -166,7 +170,7 @@ function layers() {
   $("layers").innerHTML = model.visible
     .map(
       (v, i) =>
-        `<button aria-pressed="${v}"><span class="swatch ${i === 2 ? "ref" : ""}" style="--color:${colors[i]}"></span>${labels[i]}</button>`,
+        `<button aria-pressed="${v}"><span class="swatch ${i === data.maps.length ? "ref" : ""}" style="--color:${colors[i]}"></span>${labels[i]}</button>`,
     )
     .join("");
   $("base").hidden = model.split;
@@ -183,7 +187,7 @@ $("layers").onclick = (e) => {
   render();
 };
 $("base").onclick = () => {
-  model.base = 1 - model.base;
+  model.base = (model.base + 1) % data.maps.length;
   layers();
 };
 function fit() {
@@ -212,7 +216,13 @@ const map = $("map");
 map.onwheel = (e) => {
   e.preventDefault();
   const w = map.clientWidth / (model.split ? 2 : 1);
-  zoom(Math.exp(-e.deltaY * 0.0015), (e.offsetX % w) - w / 2, e.offsetY - map.clientHeight / 2 - 12);
+  const top = model.split ? 52 : 0;
+  const h = (map.clientHeight - top) / (model.split ? Math.ceil(data.maps.length / 2) : 1);
+  zoom(
+    Math.exp(-e.deltaY * 0.0015),
+    (e.offsetX % w) - w / 2,
+    ((e.offsetY - top) % h) - h / 2 - (model.split ? 4 : 12),
+  );
 };
 map.onpointerdown = (e) => map.setPointerCapture(e.pointerId);
 map.onpointermove = (e) => {
@@ -246,6 +256,7 @@ window.onkeydown = (e) => {
 const accuracy = [
   ["Position RMSE", "ate_rmse_m", "cm", "target"],
   ["Heading RMSE", "yaw_rmse_deg", "°", "compass"],
+  ["Surface offset", "surface_m", "cm", "map"],
   ["95th percentile error", "p95_m", "cm", "chart-spline"],
   ["Median error", "median_m", "cm"],
   ["Maximum error", "max_m", "cm"],
@@ -266,9 +277,9 @@ function metrics() {
   ];
   return rows
     .map(([title, key, unit, symbol]) => {
-      const values = [data.sync, data.cartographer].map((d, i) =>
-        key === "known" ? data.maps[i].known : d[key],
-      );
+      const values = data.algorithms
+        .map((id) => data[id])
+        .map((d, i) => (key === "known" ? data.maps[i].known : d[key]));
       if (!values.every(Number.isFinite)) return;
       return {
         title,
@@ -286,6 +297,7 @@ function overview() {
   $("peak").lastChild.textContent = d.reference ? "Peak error" : "Peak gap";
   $("peak").title = d.reference ? "Go to the largest absolute error" : "Go to the largest separation";
   $("name").textContent = d.title;
+  $("timeNote").hidden = !d.synthetic_time;
   $("badge").className = d.verified ? "" : "neutral";
   $("badge").innerHTML =
     icon(d.verified ? "shield-check" : "info") + (d.verified ? "Inputs verified" : "Inputs unverified");
@@ -310,13 +322,13 @@ function overview() {
     .slice(0, 3)
     .map(
       (m) =>
-        `<div class="metric"><h3>${icon(m.symbol)}${m.title}</h3>${m.values.map((v, k) => `<div class="metricLine" style="--color:var(--${k ? "barB" : "a"})"><span class="key">${labels[k]}</span><div class="meter"><div style="width:${(100 * v) / (Math.max(...m.values) || 1)}%"></div></div><b>${m.text[k]}</b></div>`).join("")}</div>`,
+        `<div class="metric"><h3>${icon(m.symbol)}${m.title}</h3>${m.values.map((v, k) => `<div class="metricLine" style="--color:var(--${seriesColor(k)})"><span class="key">${labels[k]}</span><div class="meter"><div style="width:${(100 * v) / (Math.max(...m.values) || 1)}%"></div></div><b>${m.text[k]}</b></div>`).join("")}</div>`,
     )
     .join("");
   $("detailsText").innerHTML = [
     ["Completed", date(d)],
     ["Replay speed", (d.rate || 1) + "×"],
-    ["First mapper", d.order ? labels[+(d.order[0] === "cartographer")] : "Unavailable"],
+    ["First mapper", d.order ? algorithmName(d.order[0]) : "Unavailable"],
     ["Largest scan gap", d.max_gap_s ? fmt(d.max_gap_s, 3) + " s" : "Unavailable"],
   ]
     .map(([k, v]) => `<div><small>${k}</small><strong>${escape(v)}</strong></div>`)
@@ -331,25 +343,25 @@ function overview() {
 $("allMetrics").onclick = () =>
   modal(
     "All metrics",
-    "<table><tr><th>Metric</th><th>SLAM Toolbox</th><th>Cartographer</th></tr>" +
+    `<div class="tableWrap"><table><tr><th>Metric</th>${data.names.map((n) => "<th>" + n + "</th>").join("")}</tr>` +
       metrics()
         .map((m) => "<tr><td>" + m.title + "</td><td>" + m.text.join("</td><td>") + "</td></tr>")
         .join("") +
-      "</table><p>" +
+      "</table></div><p>" +
       (data.reference
         ? "Lower errors indicate closer agreement with the reference."
         : "No reference was recorded. Differences do not establish accuracy.") +
-      " Mapped area counts known grid cells.</p>",
+      " Mapped area counts known grid cells. Surface offset measures the median distance from occupied cells to the nearest modeled Gazebo obstacle. Missing walls are not penalized.</p>",
   );
 $("explain").onclick = () =>
   modal(
     "Reading performance",
-    "<p>Each bar compares the two values for that metric. The longer bar marks the larger value.</p><p>Position and heading RMSE give larger mistakes more weight. Lower is better. The 95th percentile is the distance within which 95% of matched positions fall.</p><p>The chart shows signed heading differences. Distribution sorts each position series independently from smallest to largest.</p>",
+    "<p>Each bar compares the values for that metric. The longer bar marks the larger value.</p><p>Position and heading RMSE give larger mistakes more weight. Lower is better. The 95th percentile is the distance within which 95% of matched positions fall.</p><p>The chart shows signed heading differences. Distribution sorts each position series independently from smallest to largest.</p>",
   );
 $("audit").onclick = $("badge").onclick = () =>
   modal(
     "Input audit",
-    `<p>${data.verified ? "The verification subscriber received the expected laser and odometry streams during both replays." : "Matching inputs have not been verified for this run."} This does not establish how many messages each algorithm used internally.</p>${Object.entries(
+    `<p>${data.verified ? "The input audit matched the laser and odometry streams for all selected passes." : "Matching inputs have not been verified for this run."} This does not establish how many messages each algorithm used internally.</p>${Object.entries(
       data.audit?.expected || {},
     )
       .map(
@@ -383,21 +395,21 @@ $("compareRuns").onclick = () => {
     JSON.stringify(a.recording_hashes) === JSON.stringify(b.recording_hashes);
   const comparable = a.reference === b.reference;
   const rows = a.reference
-    ? accuracy.slice(0, 3)
+    ? accuracy.slice(0, 4).filter(([, key]) => pair.some((r) => r.summary.some((v) => v[key] != null)))
     : [
         ["Estimated path", "path_m", "m"],
         ["End to start", "end_to_start_m", "m"],
       ];
-  const table = labels
-    .slice(0, 2)
+  const table = Object.keys(catalog.algorithms)
+    .filter((id) => pair.some((r) => r.algorithms.includes(id)))
     .map(
-      (name, i) =>
-        `<h3>${name}</h3><table><tr><th>Metric</th><th>Run A</th><th>Run B</th></tr>${rows
+      (id) =>
+        `<h3>${algorithmName(id)}</h3><table><tr><th>Metric</th><th>Run A</th><th>Run B</th></tr>${rows
           .map(
             ([title, key, unit]) =>
               `<tr><td>${title}</td>${pair
                 .map((r) => {
-                  const v = r.summary[i][key];
+                  const v = r.summary[r.algorithms.indexOf(id)]?.[key];
                   return (
                     "<td>" +
                     (v == null ? "—" : fmt(v * (unit === "cm" ? 100 : 1)) + " " + unit) +
@@ -448,7 +460,7 @@ function list() {
     matches
       .map(
         (r) =>
-          `<div class="runrow" data-id="${escape(r.id)}"><input type="checkbox" aria-label="Compare ${escape(r.title)}" ${selected.has(r.id) ? "checked" : ""}><button class="star ${stars.has(r.id) ? "on" : ""}" aria-label="Star run" aria-pressed="${stars.has(r.id)}">${icon("star")}</button><button class="selectRun"><span>${escape(r.title)}<small>${r.common} paired scans · ${pct(r.coverage)} · ${r.reference ? "Reference" : "No reference"}</small></span><span class="push preview">${r.reference && r.summary.every((v) => v.ate_rmse_m != null) ? "Position RMSE " + r.summary.map((v, i) => `<b class="key" style="--color:var(--${i ? "barB" : "a"})" title="${labels[i]}">${fmt(v.ate_rmse_m * 100)} cm</b>`).join("") : ""}</span><small class="when">${date(r)}</small>${icon("chevron-right")}</button>${r.replayable ? '<button class="outline" aria-label="Rerun">' + icon("repeat-2") + "Rerun</button>" : ""}</div>`,
+          `<div class="runrow" data-id="${escape(r.id)}"><input type="checkbox" aria-label="Compare ${escape(r.title)}" ${selected.has(r.id) ? "checked" : ""}><button class="star ${stars.has(r.id) ? "on" : ""}" aria-label="Star run" aria-pressed="${stars.has(r.id)}">${icon("star")}</button><button class="selectRun"><span>${escape(r.title)}<small>${r.common} paired scans · ${pct(r.coverage)} · ${r.reference ? "Reference" : "No reference"}</small></span><span class="push preview">${r.reference && r.summary.every((v) => v.ate_rmse_m != null) ? "Position RMSE " + r.summary.map((v, i) => `<b class="key" style="--color:var(--${seriesColor(i)})" title="${algorithmName(r.algorithms[i])}">${fmt(v.ate_rmse_m * 100)} cm</b>`).join("") : ""}</span><small class="when">${date(r)}</small>${icon("chevron-right")}</button>${r.replayable ? '<button class="outline" aria-label="Rerun">' + icon("repeat-2") + "Rerun</button>" : ""}</div>`,
       )
       .join("") || '<p class="prose">No matching runs. Try another filter or start a new benchmark.</p>';
   compareSelection();
@@ -475,6 +487,10 @@ async function openRun(id) {
       next = await mapModel(run);
     if (token !== request) return;
     data = run;
+    run.names = run.algorithms.map(algorithmName);
+    labels = [...run.names, "Reference"];
+    $("analysis").classList.toggle("multi", run.maps.length > 2);
+    if (run.maps.length > 2) next.split = true;
     model = next;
     localStorage.last = id;
     index = 0;
@@ -500,7 +516,7 @@ function page() {
   $("loading").hidden = tab !== "analysis" || !!data;
   if (!data)
     $("loading").innerHTML =
-      '<h1>Compare two SLAM algorithms</h1><p>Start with a short Gazebo route or choose your own recording.</p><button class="primary" id="firstRun">Choose a recording</button>';
+      '<h1>Compare SLAM algorithms</h1><p>Start with a short Gazebo route or choose your own recording.</p><button class="primary" id="firstRun">Choose a recording</button>';
   if ($("firstRun")) $("firstRun").onclick = () => $("new").click();
   if (tab === "history") {
     list();
@@ -554,13 +570,33 @@ $("report").onclick = async () => {
     );
   win.document.body.append(iframe);
 };
+function floorplan(world, live = false) {
+  const shapes = catalog.shapes[world]
+    .map(([x, y, a, w, h]) => {
+      const transform = `translate(${x},${-y}) rotate(${(-a * 180) / Math.PI})`;
+      return h
+        ? `<rect transform="${transform}" x="${-w / 2}" y="${-h / 2}" width="${w}" height="${h}" rx=".03"/>`
+        : `<circle transform="${transform}" r="${w}"/>`;
+    })
+    .join("");
+  const extent = world === "slam_test" ? "-4.6 -4.6 9.2 9.2" : "-7 -5.4 14 10.8";
+  return `<svg class="floor" viewBox="${extent}" aria-label="${catalog.worlds[world]} floor plan"><g fill="#8ba5c4">${shapes}</g>
+ ${live ? '<polyline id="trace" fill="none" stroke="#36afff" stroke-width=".07"/>' : ""}
+ <path ${live ? 'id="car"' : ""} d="M.34 0L-.22 -.2L-.1 0L-.22 .2Z" fill="#26e1ba" stroke="white" stroke-width=".035"/></svg>`;
+}
 const sources = {
   quick: ["timer", "Quick example", "Short Gazebo recording · about one minute"],
   public: ["database", "IPBLab", "42 m indoor route with reference · about six minutes"],
+  classic: ["map", "Classic datasets", "Intel Lab, MIT CSAIL and Freiburg 079 · no reference"],
   bag: ["folder-open", "Open recording", "Choose a ROS 2 bag folder on this computer"],
-  simulation: ["box", "Gazebo simulation", "Open slam_test.world and record a new route"],
+  library: ["layers", "Scenario library", "Warehouse, office and gallery recordings with ground truth"],
+  simulation: [
+    "box",
+    "Gazebo simulation",
+    "Choose a world and drive with the keyboard or a preset route",
+  ],
   robot: ["radio", "Manual recording", "Listen to an existing ROS 2 robot on your network"],
-  saved: ["repeat-2", "Repeat comparison", "Replay the same recording with both algorithms"],
+  saved: ["repeat-2", "Repeat comparison", "Replay the same recording with your choice of algorithms"],
 };
 $("new").onclick = () => {
   modal(
@@ -578,16 +614,64 @@ $("new").onclick = () => {
 $("repeat").onclick = () => setup("saved", data.id);
 function setup(source, run) {
   const saved = runs.find((r) => r.id === run);
+  const sim = source === "simulation";
+  const chosen = saved?.algorithms || Object.keys(catalog.algorithms);
+  const worlds = sim ? Object.keys(catalog.worlds) : catalog.presets;
   modal(
     sources[source][1],
-    `<form id="form"><p>SLAM Toolbox and Cartographer will process the same recording in sequence. Existing runs are preserved.</p>
+    `<form id="form"><p>Choose at least two mappers. Each processes the same recording separately. ICP Mapper and Grid Matcher are offline baselines without loop closure.</p>
+ <div class="mappers">${Object.entries(catalog.algorithms)
+   .map(
+     ([id, name], i) =>
+       `<label><input type="checkbox" name="mapper" value="${id}" ${chosen.includes(id) ? "checked" : ""}>${name}</label>`,
+   )
+   .join("")}</div>
  <div class="fields"><label>Run name<input name="title" maxlength="70" value="${escape(saved ? saved.title + " · Repeat" : sources[source][1])}"></label>
+ ${
+   source === "classic"
+     ? `<label>Dataset<select name="dataset">${Object.entries(catalog.classic)
+         .map(([k, n]) => `<option value="${k}">${n}</option>`)
+         .join(
+           "",
+         )}</select></label><label>Sequence<select name="length"><option value="preview">First 150 scans</option><option value="full">Full training split</option></select></label><p>These sparse scans use reconstructed 5 Hz timing. The supplied odometry is a motion prior, not ground truth. Only trajectory disagreement is available.</p>`
+     : ""
+ }
+ ${sim || source === "library" ? `<div class="worlds">${worlds.map((k) => `<button type="button" data-world="${k}">${floorplan(k)}${catalog.worlds[k]}</button>`).join("")}</div><label>${sim ? "Gazebo world" : "Dataset"}<select name="world">${worlds.map((k) => `<option value="${k}">${catalog.worlds[k]}</option>`).join("")}</select></label>` : ""}
+ ${sim ? '<label>Route<select name="drive"><option value="keyboard">Keyboard · WASD</option><option value="preset">Preset drive</option></select></label><p>Keep this window focused to drive. Press Finish &amp; compare when done.</p>' : ""}
+ ${source === "library" ? "<p>Reuses the saved Gazebo recording. If missing, Studio records the preset route first.</p>" : ""}
  ${source === "bag" ? '<label>Recording folder<input name="folder" required placeholder="/home/…/bag"></label><button type="button" class="outline" id="browse">Browse folders</button>' : ""}
  ${source === "robot" ? '<label>Recording duration (seconds)<input type="number" name="seconds" min="10" max="600" value="30" required></label><label>ROS domain ID<input type="number" name="domain" min="0" max="101" value="0" required></label><p>Recording only. Operate your robot separately. No motion commands are sent by the recorder.</p>' : ""}
  <label>Replay speed<select name="rate"><option value="1">1× · Real time</option><option value="0.5">0.5× · Slower replay</option><option value="2">2× · Faster replay</option></select></label>
- <label>First mapper<select name="first"><option>SLAM Toolbox</option><option>Cartographer</option></select></label></div>
+ <label>Run order<select name="first"><option>Standard</option><option>Reverse</option></select></label></div>
  <p class="warning" id="error" role="alert"></p><div class="row formfoot"><button type="button" id="back">${saved ? "Cancel" : "Back"}</button><button class="primary push" id="start">${icon("play")}${source === "robot" ? "Start recording" : "Start benchmark"}</button></div></form>`,
   );
+  const form = $("form");
+  if (form.elements.dataset) {
+    const title = () =>
+      (form.elements.title.value =
+        catalog.classic[form.elements.dataset.value] +
+        (form.elements.namedItem("length").value === "full" ? " · Full" : " · 150 scans"));
+    form.elements.dataset.onchange = title;
+    form.elements.namedItem("length").onchange = title;
+    title();
+  }
+  if (form.elements.world) {
+    const updateName = () => {
+      for (const b of form.querySelectorAll("[data-world]")) {
+        b.setAttribute("aria-pressed", b.dataset.world === form.elements.world.value);
+        b.onclick = () => {
+          form.elements.world.value = b.dataset.world;
+          updateName();
+        };
+      }
+      form.elements.title.value =
+        catalog.worlds[form.elements.world.value] +
+        (form.elements.drive?.value === "keyboard" ? " · Keyboard" : " · Preset");
+    };
+    form.elements.world.onchange = updateName;
+    if (sim) form.elements.drive.onchange = updateName;
+    updateName();
+  }
   $("back").onclick = () => (saved ? $("dialog").close() : $("new").click());
   if ($("browse"))
     $("browse").onclick = async () => {
@@ -603,7 +687,8 @@ function setup(source, run) {
         source,
         run,
         ...values,
-        reverse: values.first === "Cartographer",
+        algorithms: new FormData(e.target).getAll("mapper"),
+        reverse: values.first === "Reverse",
       });
       $("dialog").close();
       window.scrollTo(0, 0);
@@ -614,6 +699,96 @@ function setup(source, run) {
     }
   };
 }
+let driveId,
+  driveTimer,
+  sending = false;
+const held = new Set();
+async function sendDrive(done = false) {
+  if (!driveId || (sending && !done)) return;
+  if (done) {
+    clearInterval(driveTimer);
+    held.clear();
+    $("finishDrive").disabled = true;
+  }
+  const down = (a, b) => Number(held.has(a) || held.has(b));
+  sending = true;
+  try {
+    const result = await api("drive", {
+      id: driveId,
+      v: down("KeyW", "ArrowUp") - down("KeyS", "ArrowDown"),
+      w: down("KeyA", "ArrowLeft") - down("KeyD", "ArrowRight"),
+      done,
+    });
+    if (result.pose && $("car")) {
+      const [x, y, a] = result.pose;
+      $("car").setAttribute("transform", `translate(${x} ${-y}) rotate(${(-a * 180) / Math.PI})`);
+      const points = $("trace").points;
+      const last = points.numberOfItems ? points.getItem(points.numberOfItems - 1) : null;
+      if (!last || Math.hypot(x - last.x, -y - last.y) > 0.025) {
+        const point = $("car").ownerSVGElement.createSVGPoint();
+        point.x = x;
+        point.y = -y;
+        points.appendItem(point);
+      }
+    }
+    if (done) setDrive(null);
+  } catch (e) {
+    if (done) {
+      toast(e.message);
+      $("finishDrive").disabled = false;
+    }
+  } finally {
+    sending = false;
+  }
+}
+function setDrive(id, world) {
+  clearInterval(driveTimer);
+  held.clear();
+  driveId = id;
+  $("driver").hidden = !id;
+  if (id) {
+    $("liveMap").innerHTML = floorplan(world, true);
+    $("finishDrive").disabled = false;
+    window.scrollTo(0, 0);
+    $("driver").focus();
+    driveTimer = setInterval(() => sendDrive(), 120);
+  }
+}
+$("finishDrive").onclick = () => sendDrive(true);
+for (const type of ["keydown", "keyup"])
+  window.addEventListener(
+    type,
+    (e) => {
+      if (
+        !driveId ||
+        ![
+          "KeyW",
+          "KeyA",
+          "KeyS",
+          "KeyD",
+          "ArrowUp",
+          "ArrowDown",
+          "ArrowLeft",
+          "ArrowRight",
+          "Space",
+        ].includes(e.code)
+      )
+        return;
+      e.preventDefault();
+      e.stopImmediatePropagation();
+      if (e.code === "Space") held.clear();
+      else if (type === "keydown") held.add(e.code);
+      else held.delete(e.code);
+      for (const key of $("driver").querySelectorAll("kbd"))
+        key.classList.toggle("pressed", held.has(key.dataset.code));
+      if (!e.repeat) sendDrive();
+    },
+    true,
+  );
+window.addEventListener("blur", () => {
+  held.clear();
+  sendDrive();
+});
 let active, lastState;
 async function status(job) {
   const initialPoll = lastState === undefined;
@@ -625,10 +800,11 @@ async function status(job) {
     return;
   }
   lastState = key;
+  setDrive(active && job.driving && job.status === "running" ? job.id : null, job.world);
   $("job").hidden = !active && job.status !== "failed";
   if (active) {
     $("job").innerHTML =
-      `<div class="row"><strong>${escape(job.title || job.id)}</strong>${escape(job.stage)}<span class="push" id="elapsed"></span><button id="cancel" class="outline">${job.status === "running" ? "Cancel" : "Stopping…"}</button></div><div class="steps">${["Recording", "First mapper", "Second mapper", "Report"].map((t, i) => `<div class="${i === job.step ? "active" : i < job.step ? "done" : ""}">${t}</div>`).join("")}</div>`;
+      `<div class="row"><strong>${escape(job.title || job.id)}</strong>${escape(job.stage)}<span class="push" id="elapsed"></span><button id="cancel" class="outline">${job.status === "running" ? "Cancel" : "Stopping…"}</button></div><div class="steps">${["Recording", ...job.algorithms.map(algorithmName), "Report"].map((t, i) => `<div class="${i === job.step ? "active" : i < job.step ? "done" : ""}">${t}</div>`).join("")}</div>`;
     $("cancel").disabled = job.status !== "running";
     $("cancel").onclick = () => {
       if (confirm("Stop this benchmark? Completed runs will be kept."))

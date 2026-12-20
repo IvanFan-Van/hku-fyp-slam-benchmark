@@ -1,5 +1,4 @@
-export const labels = ["SLAM Toolbox", "Cartographer", "Reference"];
-export const colors = ["#36afff", "#ff913e", "#fff"];
+export const colors = ["#36afff", "#ff913e", "#2ae1b3", "#bd94ff"];
 export const clock = (s) => Math.floor(s / 60) + ":" + String(Math.floor(s % 60)).padStart(2, "0");
 const fmtSeconds = (t) => t.toFixed(1) + "s";
 function surface(canvas) {
@@ -67,21 +66,31 @@ export function drawMap(canvas, model, index) {
   c.save();
   c.fillStyle = "#101d2e";
   c.fillRect(0, 0, w, h);
-  for (let j = 0; j < (split ? 2 : 1); j++) {
-    const width = split ? w / 2 : w,
-      k = split ? j : base,
+  const count = data.maps.length;
+  const columns = split ? Math.min(2, count) : 1;
+  const rows = split ? Math.ceil(count / columns) : 1;
+  const top = split ? 52 : 0;
+  const height = (h - top) / rows;
+  for (let j = 0; j < (split ? rows * columns : 1); j++) {
+    const col = j % columns,
+      row = Math.floor(j / columns);
+    c.save();
+    c.translate(0, top + row * height);
+    const overlay = split && j === count;
+    const width = w / columns,
+      k = split && !overlay ? j : base,
       m = data.maps[k];
     const grids = split ? data.maps : [m];
     const leftEdge = Math.min(...grids.map((g) => g.x)),
       lower = Math.min(...grids.map((g) => g.y));
     const spanX = Math.max(...grids.map((g) => g.x + g.w)) - leftEdge;
     const spanY = Math.max(...grids.map((g) => g.y + g.h)) - lower;
-    const scale = Math.min((width - 24) / spanX, (h - 60) / spanY) * zoom;
-    const ox = width * (j + 0.5) + dx - (leftEdge + spanX / 2) * scale,
-      oy = h / 2 + 12 + dy + (lower + spanY / 2) * scale;
+    const scale = Math.min((width - 24) / spanX, (height - (split ? 35 : 65)) / spanY) * zoom;
+    const ox = width * (col + 0.5) + dx - (leftEdge + spanX / 2) * scale,
+      oy = height / 2 + (split ? 4 : 12) + dy + (lower + spanY / 2) * scale;
     c.save();
     c.beginPath();
-    c.rect(j * width, 0, width, h);
+    c.rect(col * width, 0, width, height);
     c.clip();
     c.translate(ox, oy);
     c.imageSmoothingEnabled = false;
@@ -90,11 +99,11 @@ export function drawMap(canvas, model, index) {
     c.lineWidth = 1;
     c.beginPath();
     const step = scale * 2 ** Math.round(Math.log2(34 / scale));
-    for (let x = j * width - ox - ((j * width - ox) % step); x < width * (j + 1) - ox; x += step) {
+    for (let x = col * width - ox - ((col * width - ox) % step); x < width * (col + 1) - ox; x += step) {
       c.moveTo(x, -oy);
-      c.lineTo(x, h - oy);
+      c.lineTo(x, height - oy);
     }
-    for (let y = -oy + (oy % step); y < h - oy; y += step) {
+    for (let y = -oy + (oy % step); y < height - oy; y += step) {
       c.moveTo(-ox, y);
       c.lineTo(w - ox, y);
     }
@@ -103,19 +112,19 @@ export function drawMap(canvas, model, index) {
     c.lineJoin = "round";
     c.lineCap = "round";
     function shown(i) {
-      return visible[i] && (!split || i === 2 || i === j);
+      return visible[i] && (!split || overlay || i === count || i === j);
     }
     for (let i = 0; i < paths.length; i++) {
       if (!shown(i)) continue;
-      c.strokeStyle = colors[i];
-      c.lineWidth = (i === 2 ? 1.6 : i === 0 ? 4 : 2.6) / scale;
-      if (i === 2) c.setLineDash([4 / scale, 5 / scale]);
-      c.shadowColor = i === 2 ? "#102036" : colors[i];
-      c.shadowBlur = i === 2 ? 2 : 5;
+      c.strokeStyle = i === count ? "#fff" : colors[i];
+      c.lineWidth = (i === count ? 1.6 : i === 0 ? 4 : 2.6) / scale;
+      if (i === count) c.setLineDash([4 / scale, 5 / scale]);
+      c.shadowColor = i === count ? "#102036" : colors[i];
+      c.shadowBlur = i === count ? 2 : 5;
       c.stroke(paths[i]);
     }
     c.setLineDash([]);
-    for (let i = 0; i < 2; i++) {
+    for (let i = 0; i < count; i++) {
       if (!shown(i)) continue;
       const [x, y, a] = data.routes[i][index];
       c.save();
@@ -141,16 +150,18 @@ export function drawMap(canvas, model, index) {
     c.fillStyle = "#edf4ff";
     c.font = "500 11px Inter, sans-serif";
     const meters = 2 ** Math.floor(Math.log2(80 / scale)),
-      left = j * width + 17;
-    c.fillText(+meters.toPrecision(3) + " m", left, h - 24);
-    c.fillRect(left, h - 16, meters * scale, 2);
-    for (const x of [left, left + meters * scale]) c.fillRect(x, h - 20, 2, 6);
+      left = col * width + 17;
+    c.fillText(+meters.toPrecision(3) + " m", left, height - 19);
+    c.fillRect(left, height - 12, meters * scale, 2);
+    for (const x of [left, left + meters * scale]) c.fillRect(x, height - 16, 2, 6);
     if (split) {
       c.fillStyle = colors[k];
-      c.fillText(labels[k], left, 65);
+      c.fillText(overlay ? "Overlay · " + data.names[k] + " grid" : data.names[k], left, 16);
       c.fillStyle = "#c1d8ef60";
-      c.fillRect(width, 0, 1, h);
+      c.fillRect(width, 0, 1, height);
+      c.fillRect(0, 0, w, 1);
     }
+    c.restore();
   }
   c.restore();
 }
@@ -209,7 +220,7 @@ export function drawChart(canvas, s, index) {
     return l;
   };
   // Keep the axes and series until the viewport, theme or selected metric changes.
-  const palette = [color("a"), color("barB")];
+  const palette = [color("a"), color("barB"), color("teal"), color("purple")];
   const key = [canvas.width, canvas.height, w, h, color("paper")].join(":");
   if (s.cache?.key === key) {
     c.drawImage(s.cache.image, 0, 0, w, h);

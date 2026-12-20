@@ -1285,3 +1285,179 @@ h1,
     padding: 12px;
   }
 }
+:root {
+  --teal: #009481;
+  --purple: #9551cf;
+}
+:root[data-theme="dark"] {
+  --teal: #30d9bb;
+  --purple: #c298ff;
+}
+.mappers {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+  margin: 14px 0 18px;
+}
+.mappers label {
+  padding: 11px;
+  display: flex;
+  gap: 7px;
+  align-items: center;
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  font-size: 13px;
+  cursor: pointer;
+  font-weight: 550;
+}
+.mappers label:has(:checked) {
+  background: var(--wash);
+  color: var(--brand);
+  border-color: var(--brand);
+}
+.mappers input {
+  accent-color: var(--brand);
+  width: 16px;
+  height: 16px;
+}
+.fields p {
+  flex-basis: 100%;
+  margin: 0 !important;
+}
+#driver {
+  padding: 18px;
+  margin-top: 10px;
+  border-color: var(--brand);
+}
+#driver p {
+  margin-top: 12px;
+}
+.pressed {
+  background: var(--brand);
+  color: white;
+}
+.tableWrap {
+  overflow: auto;
+}
+.multi .scene {
+  min-height: 430px;
+}
+.multi .metric {
+  gap: 7px;
+  padding: 11px 0;
+}
+.multi .lineMeta,
+.multi .legend {
+  flex-wrap: wrap;
+}
+.multi #base {
+  top: auto;
+  bottom: 12px;
+  right: 66px;
+}
+.multi .legend {
+  right: 15px;
+  justify-content: center;
+}
+.multi .metricLine {
+  grid-template-columns: 110px 1fr 80px;
+}
+#body:has(.tableWrap) {
+  overflow: auto;
+}
+dialog:has(.tableWrap) {
+  width: min(760px, 96vw);
+}
+@media (max-width: 1100px) {
+  .multi .legend {
+    gap: 0;
+  }
+  .multi .legend button {
+    font-size: 10px;
+  }
+  .multi .metricLine {
+    grid-template-columns: 1fr auto;
+  }
+  .multi .meter {
+    display: none;
+  }
+  .multi .lineMeta {
+    gap: 6px;
+  }
+}
+@media (max-width: 640px) {
+  .mappers label {
+    font-size: 11px;
+    padding: 6px;
+  }
+  .multi .lineMeta {
+    min-height: 70px;
+  }
+  .multi .legend {
+    right: 7px;
+  }
+  .multi .legend button {
+    min-height: 21px;
+  }
+  .multi .metricLine {
+    grid-template-columns: 110px 1fr 78px;
+  }
+  .multi .meter {
+    display: block;
+  }
+  .steps {
+    flex-wrap: wrap;
+  }
+  .steps div {
+    min-width: 26%;
+  }
+}
+
+.worlds {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(92px, 1fr));
+  gap: 7px;
+  width: 100%;
+}
+.worlds button {
+  padding: 4px 4px 8px;
+  display: flex;
+  flex-direction: column;
+  text-align: center;
+  font-size: 11px;
+  border: 2px solid transparent;
+  background: var(--soft);
+  line-height: 1.2;
+}
+.worlds button[aria-pressed="true"] {
+  border-color: var(--brand);
+  color: var(--brand);
+  background: var(--wash);
+}
+svg.floor {
+  stroke: none;
+  width: 100%;
+  height: 76px;
+  padding: 4px;
+  background: #102337;
+  border-radius: 6px;
+}
+#liveMap svg.floor {
+  height: clamp(230px, 43vh, 520px);
+  margin-top: 14px;
+}
+#timeNote {
+  padding: 12px;
+  margin-bottom: 16px;
+  border-radius: 8px;
+  background: var(--wash);
+  color: var(--ink);
+}
+dialog:has(.worlds) {
+  width: min(620px, 96vw);
+}
+@media (max-width: 560px) {
+  .worlds {
+    grid-template-columns: repeat(2, 1fr);
+  }
+}

@@ -72,3 +72,71 @@ def test_without_reference_returns_separation_in_centimeters(workspace, monkeypa
     assert result["time"] == [0, 1]
     assert len(result["routes"]) == 2 and "heading" not in result
     assert "bag" not in result
+
+
+@pytest.mark.parametrize("names", [[], ["icp"], ["sync", "sync"], ["sync", "unknown"]])
+def test_invalid_selection_is_rejected(workspace, names):
+    with pytest.raises(ValueError, match="distinct"):
+        studio_jobs.command(dict(source="quick", algorithms=names), workspace.parent / "second")
+
+
+def test_keyboard_drive_is_bound_to_gazebo(workspace):
+    options = dict(
+        source="simulation", world="office", drive="keyboard", algorithms=["icp", "correlative"]
+    )
+    args = studio_jobs.command(options, workspace.parent / "drive")
+    assert "--manual" in args and args[args.index("--world") + 1] == "office"
+    args = studio_jobs.command(dict(options, source="quick"), workspace.parent / "quick")
+    assert "--manual" not in args
+    with pytest.raises(ValueError, match="Gazebo"):
+        studio_jobs.Jobs().drive(dict(id="unknown", v=1, w=0))
+
+
+def test_classic_selector(workspace):
+    args = studio_jobs.command(dict(source="classic", dataset="fr079"), workspace.parent / "indoor")
+    assert "--preview" in args and args[args.index("--classic") + 1] == "fr079"
+
+
+@pytest.mark.parametrize("kind", ["icp", "correlative"])
+def test_matchers_correct_local_translation(kind):
+    import numpy as np
+
+    from scan_mapper import build_target, correlate, icp
+
+    points = np.random.default_rng(7).uniform(-2, 2, (140, 2))
+    target = build_target([points], kind)
+    guess = np.array([0.04, -0.035, 0.008])
+    result = (icp if kind == "icp" else correlate)(points, guess, target)
+    assert np.linalg.norm(result) < 0.015
+
+
+def test_three_mapper_unlabelled_report(workspace):
+    import numpy as np
+    from rclpy.serialization import serialize_message
+
+    from multi_report import publish
+    from scan_mapper import occupancy
+
+    names = ["sync", "icp", "correlative"]
+    timestamps = [1, 1000000001]
+    tracks = [dict(zip(timestamps, [(0.0, 0.0, 0.0), (x, 0.0, 0.0)])) for x in (1.0, 1.1, 0.8)]
+    grid = occupancy([(np.zeros(2), np.array([[1, 1], [1, -1]]))])
+    for name in names:
+        (workspace / name).mkdir()
+        (workspace / name / "map.cdr").write_bytes(serialize_message(grid))
+    (workspace / "order.json").write_text(json.dumps(names))
+    publish(
+        workspace,
+        workspace / "bag",
+        names,
+        tracks,
+        {},
+        timestamps,
+        set(timestamps),
+        1.0,
+        dict(verified=True),
+    )
+    result = studio_data.load_run(workspace.name)
+    assert result["position"] == [[0, 30]]
+    assert len(result["maps"]) == 3 and "ate_rmse_m" not in result["icp"]
+    assert "No reference" in (workspace / "report.html").read_text()

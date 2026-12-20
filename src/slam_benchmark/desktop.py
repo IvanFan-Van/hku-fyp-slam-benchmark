@@ -14,6 +14,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, urlsplit
 
+from catalog import ALGORITHMS, CLASSIC, ROUTES, WORLDS, obstacles
 from studio_data import FILES, history, load_run, run_folder
 from studio_jobs import CACHE, Jobs
 
@@ -77,6 +78,8 @@ class Handler(BaseHTTPRequestHandler):
                 body = json.loads(self.rfile.read(size))
                 if url.path == "/start":
                     return self.reply(JOBS.start(body))
+                if url.path == "/drive":
+                    return self.reply(JOBS.drive(body))
                 if url.path == "/cancel":
                     return self.reply(JOBS.cancel(body["id"]))
                 if url.path == "/browse":
@@ -89,6 +92,16 @@ class Handler(BaseHTTPRequestHandler):
                         text=True,
                     )
                     return self.reply({"path": from_picker.strip()})
+            elif url.path == "/catalog":
+                return self.reply(
+                    dict(
+                        algorithms=ALGORITHMS,
+                        shapes={k: obstacles(k) for k in WORLDS},
+                        worlds=WORLDS,
+                        classic=CLASSIC,
+                        presets=list(ROUTES),
+                    )
+                )
             elif url.path == "/runs":
                 return self.reply(history())
             elif url.path == "/run":

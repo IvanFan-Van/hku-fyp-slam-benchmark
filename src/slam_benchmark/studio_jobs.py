@@ -9,6 +9,7 @@ import threading
 import time
 from pathlib import Path
 
+from catalog import ALGORITHMS, CLASSIC, DEFAULT, ROUTES, WORLDS, selection
 from studio_data import RESULTS, run_folder
 
 CACHE = Path.home() / ".cache/slam-benchmark"
@@ -34,6 +35,8 @@ def command(options, out):
     if rate not in {"0.5", "1", "2"}:
         raise ValueError("Choose a supported replay speed.")
     cmd = [sys.executable, str(COMPARE), "--headless", "--out", str(out), "--rate", rate]
+    names = selection(options.get("algorithms", DEFAULT))
+    cmd.extend(["--algorithms", *names])
     if options.get("reverse"):
         cmd.append("--reverse")
     if mode == "public":
@@ -43,7 +46,36 @@ def command(options, out):
         if (example / "metadata.yaml").is_file():
             cmd.extend(["--bag", str(example)])
     elif mode == "simulation":
-        cmd.append("--show-gazebo")
+        world = options.get("world", "slam_test")
+        if world not in WORLDS:
+            raise ValueError("Choose a Gazebo world.")
+        cmd.extend(["--show-gazebo", "--world", world])
+        if options.get("drive") == "keyboard":
+            cmd.append("--manual")
+    elif mode == "classic":
+        if options["dataset"] not in CLASSIC:
+            raise ValueError("Choose a public dataset.")
+        cmd.extend(["--classic", options["dataset"]])
+        if options.get("length") != "full":
+            cmd.append("--preview")
+    elif mode == "library":
+        world = options["world"]
+        if world not in ROUTES:
+            raise ValueError("Choose a preset dataset.")
+        for file in sorted(RESULTS.glob("*/bag/source.json")):
+            try:
+                info = json.loads(file.read_text())
+                if (
+                    info.get("world") == world
+                    and info.get("manual") is False
+                    and (file.parent.parent / "comparison.json").exists()
+                ):
+                    cmd.extend(["--bag", str(recording(file.parent))])
+                    break
+            except (ValueError, OSError):
+                continue
+        else:
+            cmd.extend(["--world", world])
     elif mode == "saved":
         folder = run_folder(options["run"])
         bag = json.loads((folder / "comparison.json").read_text())["bag"]
@@ -79,7 +111,11 @@ class Jobs:
             log.parent.mkdir(exist_ok=True, parents=True)
             with log.open("w") as stream:
                 self.process = subprocess.Popen(
-                    cmd, stdout=stream, stderr=subprocess.STDOUT, start_new_session=True
+                    cmd,
+                    stdin=subprocess.PIPE if "--manual" in cmd else subprocess.DEVNULL,
+                    stdout=stream,
+                    stderr=subprocess.STDOUT,
+                    start_new_session=True,
                 )
             self.state = dict(
                 id=out.name,
@@ -88,9 +124,33 @@ class Jobs:
                 step=0,
                 started=time.time(),
                 title=title,
+                world=options.get("world"),
+                algorithms=options.get("algorithms", DEFAULT)[
+                    :: -1 if options.get("reverse") else 1
+                ],
+                driving=False,
             )
             threading.Thread(target=self.monitor, args=(out, log, title), daemon=True).start()
             return dict(self.state)
+
+    def drive(self, body):
+        with self.lock:
+            if (
+                not self.process
+                or not self.state.get("driving")
+                or body["id"] != self.state["id"]
+                or self.state["status"] != "running"
+            ):
+                raise ValueError("No active Gazebo drive.")
+            v, w = int(body["v"]), int(body["w"])
+            if abs(v) > 1 or abs(w) > 1:
+                raise ValueError("Invalid drive command.")
+            done = bool(body.get("done"))
+            self.process.stdin.write((json.dumps([v, w, done]) + "\n").encode())
+            self.process.stdin.flush()
+            if done:
+                self.state.update(driving=False, stage="Finalizing recording")
+            return {"accepted": True, "pose": self.state.get("pose")}
 
     def monitor(self, out, log, title):
         error = None
@@ -107,8 +167,14 @@ class Jobs:
                 message = None
                 if line.startswith("Replaying "):
                     stage += 1
-                    algorithm = "Cartographer" if line.endswith("cartographer") else "SLAM Toolbox"
+                    algorithm = ALGORITHMS.get(line.split()[-1], "mapper")
                     message = f"Mapping with {algorithm}"
+                elif line.startswith("Gazebo pose "):
+                    with self.lock:
+                        self.state["pose"] = json.loads(line[len("Gazebo pose ") :])
+                elif line == "Drive ready":
+                    with self.lock:
+                        self.state.update(driving=True, stage="Keyboard drive ready")
                 elif line.startswith("Preparing IPBLab"):
                     message = "Preparing the public dataset"
                 elif line.startswith("Recording:"):
@@ -119,7 +185,7 @@ class Jobs:
                     message = "Recording in Gazebo"
                 elif line.startswith("Building report"):
                     message = "Auditing inputs and building report"
-                    stage = 3
+                    stage = len(self.state["algorithms"]) + 1
                 elif line.startswith(
                     ("ValueError:", "RuntimeError:", "TimeoutError:", "URLError:")
                 ):
@@ -144,6 +210,8 @@ class Jobs:
                     except OSError:
                         pass
                 self.state.update(status="complete", stage="Report ready")
+            if self.process.stdin:
+                self.process.stdin.close()
             self.process = None
 
     def cancel(self, run_id):

@@ -27,7 +27,7 @@ class InputAudit:
         (out / "inputs.json").write_text(json.dumps(records, indent=2))
 
 
-def inspect_inputs(bag, out):
+def inspect_inputs(bag, out, names=("sync", "cartographer")):
     import rosbag2_py as rb
 
     reader = rb.SequentialReader()
@@ -43,9 +43,6 @@ def inspect_inputs(bag, out):
     expected = {k: dict(count=counts[k], sha256=v.hexdigest()) for k, v in channels.items()}
     if not all(counts.values()):
         raise ValueError("The recording has empty laser or wheel data.")
-    observed = {
-        name: json.loads((out / name / "inputs.json").read_text())
-        for name in ["sync", "cartographer"]
-    }
+    observed = {name: json.loads((out / name / "inputs.json").read_text()) for name in names}
     verified = all(v == expected for v in observed.values())
     return dict(expected=expected, observed=observed, verified=verified)

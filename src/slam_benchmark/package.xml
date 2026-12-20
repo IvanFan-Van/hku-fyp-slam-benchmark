@@ -24,5 +24,6 @@
   <exec_depend>sensor_msgs_py</exec_depend>
   <exec_depend>cartographer_ros</exec_depend>
   <exec_depend>python3-scipy</exec_depend>
+  <exec_depend>python3-opencv</exec_depend>
   <export><build_type>ament_cmake</build_type></export>
 </package>

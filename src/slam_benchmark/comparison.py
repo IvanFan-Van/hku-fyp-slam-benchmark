@@ -5,12 +5,13 @@ import json
 
 import numpy as np
 import rosbag2_py as rb
-from audit import inspect_inputs
-from evaluate import read_labels
 from nav_msgs.msg import Odometry
 from rclpy.serialization import deserialize_message
-from scoring import evaluate_track
 from sensor_msgs.msg import LaserScan
+
+from audit import inspect_inputs
+from evaluate import read_labels
+from scoring import evaluate_track
 from simulation import interpolate, planar, stamp
 
 
@@ -62,10 +63,11 @@ def run_details(out, bag, truth, scans, labels, rate, audit):
         common=len(labels),
         coverage=len(labels) / len(scans),
     )
-    with (out / "ground_truth.csv").open("w") as f:
-        f.write("# stamp_ns,x_m,y_m,yaw_rad\n")
-        for t, (x, y, a) in sorted(truth.items()):
-            f.write(f"{t},{x},{y},{a}\n")
+    if truth:
+        with (out / "ground_truth.csv").open("w") as f:
+            f.write("# stamp_ns,x_m,y_m,yaw_rad\n")
+            for t, (x, y, a) in sorted(truth.items()):
+                f.write(f"{t},{x},{y},{a}\n")
     scores["rate"] = rate
     scores["order"] = (
         json.loads((out / "order.json").read_text())
@@ -91,7 +93,14 @@ def run_details(out, bag, truth, scans, labels, rate, audit):
 
 
 def compare(bag, out, truth, scans, rate):
-    names = ["sync", "cartographer"]
+    from catalog import ALGORITHMS, DEFAULT, selection
+
+    order = (
+        selection(json.loads((out / "order.json").read_text()))
+        if (out / "order.json").exists()
+        else DEFAULT
+    )
+    names = [k for k in ALGORITHMS if k in order]
     tracks = [read_labels(out / k / "trajectory.csv") for k in names]
     # A late first scan can give a moving robot a different map origin.
     for name, track in zip(names, tracks) if truth else ():
@@ -102,15 +111,22 @@ def compare(bag, out, truth, scans, rate):
             raise ValueError(
                 f"{name} initialized away from the origin. Replay the stationary start with --rate 0.5"
             )
-    audit = inspect_inputs(bag, out)
+    audit = inspect_inputs(bag, out, names)
     (out / "audit.json").write_text(json.dumps(audit, indent=2))
     if not audit["verified"]:
         raise ValueError(
             "Replay inputs differ from the recording. Retry at a slower rate. See audit.json."
         )
     common = scans.intersection(*tracks)
-    if not truth:
-        return unlabelled(out, bag, names, tracks, scans, sorted(common), rate)
+    if (
+        names != DEFAULT
+        or not truth
+        or (bag / "source.json").is_file()
+        and json.loads((bag / "source.json").read_text()).get("world")
+    ):
+        from multi_report import publish
+
+        return publish(out, bag, names, tracks, truth, common, scans, rate, audit)
     labels = dict(interpolate(truth, common))
     if len(labels) < 2:
         raise ValueError("Not enough common scan timestamps with reference poses")
@@ -140,29 +156,3 @@ def compare(bag, out, truth, scans, rate):
     render(out, tracks, labels, scores, t, errors, headings)
     (out / "comparison.json").write_text(data + "\n")
     print(data, flush=True)
-
-
-def unlabelled(out, bag, names, tracks, scans, common, rate):
-    """Compare estimates without assuming that either is a reference."""
-    from plots import plot_separation
-
-    if len(common) < 2:
-        raise ValueError("No shared scan times. Check the laser and wheel clock settings.")
-    xy = [np.array([track[t][:2] for t in common]) for track in tracks]
-    gap = np.linalg.norm(xy[0] - xy[1], axis=1)
-    seconds = (np.array(common) - common[0]) / 1e9
-    scores = dict(
-        bag=str(bag.resolve()),
-        scans=len(scans),
-        truth_samples=0,
-        rate=rate,
-        common=len(common),
-        coverage=len(common) / len(scans),
-        median_separation_m=float(np.median(gap)),
-    )
-    plot_separation(out, names, tracks, xy, common, scores, seconds, gap)
-    with (out / "separation.csv").open("w") as f:
-        f.write("stamp_ns,separation_m\n")
-        for stamp_ns, distance in zip(common, gap):
-            f.write(f"{stamp_ns},{distance}\n")
-    (out / "comparison.json").write_text(json.dumps(scores, indent=2) + "\n")

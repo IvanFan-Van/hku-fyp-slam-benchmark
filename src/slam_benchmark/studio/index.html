@@ -31,6 +31,18 @@
     </header>
     <main class="wrap">
       <div id="job" hidden role="status"></div>
+      <section id="driver" tabindex="-1" class="panel" hidden>
+        <div class="row">
+          <strong>Gazebo · Recording</strong
+          ><button id="finishDrive" class="primary push">Finish &amp; compare</button>
+        </div>
+        <div id="liveMap"></div>
+        <p>
+          Hold <kbd data-code="KeyW">W</kbd> forward, <kbd data-code="KeyS">S</kbd> reverse,
+          <kbd data-code="KeyA">A</kbd> left or <kbd data-code="KeyD">D</kbd> right. Release to stop.
+          Keep Studio focused.
+        </p>
+      </section>
       <div id="loading" role="status">Opening workspace…</div>
       <div id="analysis" hidden>
         <div class="heading">
@@ -44,13 +56,21 @@
             <div class="meta" id="meta"></div>
           </div>
           <div class="row actions">
-            <button id="repeat" class="outline" title="Run both algorithms again on this recording">
+            <button
+              id="repeat"
+              class="outline"
+              title="Choose algorithms and run again on this recording"
+            >
               <i data-i="repeat-2"></i>Rerun</button
             ><button id="report" class="outline">
               <i data-i="file-text"></i>Full report<i data-i="arrow-up-right"></i></button
             ><button id="export" class="outline"><i data-i="download"></i>Export</button>
           </div>
         </div>
+        <p id="timeNote" hidden>
+          Reconstructed 5 Hz timeline · No independent reference. The chart shows the largest separation
+          between estimates.
+        </p>
         <div class="dashboard">
           <section class="panel map" id="mapPanel">
             <div class="row bar">
@@ -173,19 +193,32 @@
             For the published 42 m sequence, choose <b>IPBLab</b>. Both run locally without a robot. The
             previous result stays visible while the new one runs.
           </p>
+          <h2>Drive a Gazebo route</h2>
+          <p>
+            Choose Gazebo simulation and select a floor plan. After Gazebo opens, focus Studio and wait
+            for the recording panel. Hold W or S to move and A or D to turn. The live trace comes from
+            Gazebo. Select Finish &amp; compare to replay the saved bag. The mapping algorithms never
+            receive the reference poses.
+          </p>
+          <h2>Choose mappers</h2>
+          <p>
+            SLAM Toolbox and Cartographer run through ROS replay. ICP Mapper fits laser returns to a
+            rolling point cloud. Grid Matcher searches a local likelihood field. Both offline baselines
+            use interpolated odometry and fixed laser transforms, without loop closure. Replay speed
+            affects ROS playback only.
+          </p>
           <h2>Read the map</h2>
           <p>
             The last published grid stays fixed. The timeline starts at the largest position error or
-            separation. The arrows follow recorded estimates at the selected time. Blue represents SLAM
-            Toolbox, orange represents Cartographer and a dashed line shows the reference. Click legend
-            labels to hide a route. Use the map selector to change grids or choose Split for a
-            synchronized side-by-side view.
+            separation. The arrows follow recorded estimates at the selected time. The legend identifies
+            each algorithm. A dashed line shows the reference. Click legend labels to hide a route. Use
+            the map selector to change grids or choose Split for a synchronized side-by-side view.
           </p>
           <h2>Understand the comparison</h2>
           <p>
             Only measurements at shared scan times count. Lower errors are better. Check how much of the
-            recording is represented before interpreting the results. A subscriber verifies the laser and
-            wheel streams during replay. The audit cannot tell which messages a mapper processed
+            recording is represented before interpreting the results. The audit checks the laser and
+            odometry streams for each pass. The audit cannot tell which messages a mapper processed
             internally.
           </p>
           <h2>Use another recording</h2>
@@ -197,9 +230,9 @@
           </p>
           <h2>Export and reproduce</h2>
           <p>
-            Full report opens a standalone file with an interactive timeline and print support. Export
-            downloads the report, figure, metrics or CSV data. For a repeatability check, rerun the same
-            recording with the algorithm order reversed.
+            Full report opens a standalone file with print support. Export downloads the report, figure,
+            metrics or CSV data. For a repeatability check, rerun the same recording with the algorithm
+            order reversed.
           </p>
           <h2>Keyboard shortcuts</h2>
           <p>

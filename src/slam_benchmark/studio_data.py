@@ -4,6 +4,8 @@ import csv
 import json
 from pathlib import Path
 
+from catalog import ALGORITHMS, DEFAULT
+
 ROOT = Path.cwd()
 RESULTS = ROOT / "results"
 FILES = {
@@ -19,6 +21,8 @@ FILES = {
     "sync/trajectory.csv",
     "cartographer/trajectory.csv",
     "planar.lua",
+    *(k + "/trajectory.csv" for k in ALGORITHMS),
+    *(k + "/map.cdr" for k in ALGORITHMS),
 }
 
 
@@ -59,16 +63,25 @@ def metadata(folder, stats=None):
         title=title,
         date=int(path.stat().st_mtime),
         source=source,
+        synthetic_time=bool(stats.get("source", {}).get("classic")),
         common=stats["common"],
         scans=stats["scans"],
         coverage=stats["coverage"],
         verified=stats.get("audit", {}).get("verified", False),
+        algorithms=stats.get("algorithms", DEFAULT),
         summary=[
             {
                 k: stats.get(alg, {}).get(k)
-                for k in ("ate_rmse_m", "yaw_rmse_deg", "p95_m", "path_m", "end_to_start_m")
+                for k in (
+                    "ate_rmse_m",
+                    "yaw_rmse_deg",
+                    "p95_m",
+                    "surface_m",
+                    "path_m",
+                    "end_to_start_m",
+                )
             }
-            for alg in ("sync", "cartographer")
+            for alg in stats.get("algorithms", DEFAULT)
         ],
         recording_hashes=sorted(stats.get("bag_sha256", {}).values()),
         reference=bool(stats.get("truth_samples")),
@@ -93,6 +106,13 @@ def load_run(name):
     stats.update(metadata(folder, stats))
     stats.pop("bag", None)
     stats["files"] = sorted(file for file in FILES if (folder / file).is_file())
+    if not stats["reference"] and "ground_truth.csv" in stats["files"]:
+        stats["files"].remove("ground_truth.csv")
+    if (folder / "snapshot.json").exists():
+        snapshot = json.loads((folder / "snapshot.json").read_text())
+        for key in ("time", "position", "heading", "routes", "maps"):
+            stats[key] = snapshot[key]
+        return stats
     # Use the same immutable snapshot that was exported in a full report.
     if "report.html" in stats["files"]:
         html = (folder / "report.html").read_text()

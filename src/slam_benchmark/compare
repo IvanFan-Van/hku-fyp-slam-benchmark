@@ -3,6 +3,7 @@
 
 import argparse
 import fcntl
+import hashlib
 import json
 import math
 import os
@@ -12,14 +13,16 @@ import sys
 import time
 from pathlib import Path
 
+from catalog import ALGORITHMS, CLASSIC, DEFAULT, ROUTES, WORLDS, selection, world_path
 from run_context import process
 
 
-def record(bag, gui):
+def record(bag, gui, world, manual):
     import rclpy
     from nav_msgs.msg import Odometry
     from rclpy.qos import qos_profile_sensor_data
     from sensor_msgs.msg import LaserScan
+
     from simulation import Simulation
 
     launch = [
@@ -28,6 +31,7 @@ def record(bag, gui):
         "robot_description",
         "spawn_robot.launch.py",
         "odometry_source:=0",
+        "world:=" + str(world_path(world)),
         "gui:=" + str(gui).lower(),
     ]
     topics = ["/scan", "/tf", "/tf_static", "/odom", "/ground_truth/odom", "/cmd_vel"]
@@ -56,7 +60,12 @@ def record(bag, gui):
                         for t in topics
                     )
 
-                sim.drive(ready)
+                if manual:
+                    from driving import keyboard
+
+                    keyboard(sim, ready)
+                else:
+                    sim.drive(ready, ROUTES.get(world))
         finally:
             node.destroy_node()
             rclpy.shutdown()
@@ -70,7 +79,14 @@ def options():
     source = parser.add_mutually_exclusive_group()
     source.add_argument("--bag", type=Path)
     source.add_argument("--ipblab", action="store_true")
+    source.add_argument("--classic", choices=CLASSIC)
+    parser.add_argument(
+        "--preview", action="store_true", help="Use only the first 150 classic scans"
+    )
     source.add_argument("--robot", type=int, metavar="SECONDS")
+    parser.add_argument("--world", choices=WORLDS, default="slam_test")
+    parser.add_argument("--manual", action="store_true")
+    parser.add_argument("--algorithms", nargs="+", choices=ALGORITHMS, default=DEFAULT)
     parser.add_argument("--domain", type=int, default=0)
     parser.add_argument("--show-gazebo", action="store_true")
     parser.add_argument("--headless", action="store_true")
@@ -83,6 +99,7 @@ def options():
         parser.error("Replay speed must be positive and finite.")
     if args.robot is not None and args.robot < 1:
         parser.error("Recording duration must be positive.")
+    selection(args.algorithms)
     return args
 
 
@@ -111,24 +128,43 @@ def prepare_recording(args):
         GAZEBO_MASTER_URI="http://localhost:11492",
         GAZEBO_MODEL_DATABASE_URI="",
     )
-    if args.ipblab:
+    if args.classic:
+        from ipblab import convert
+
+        convert(bag, args.classic, 150 if args.preview else None)
+    elif args.ipblab:
         from ipblab import convert
 
         print("Preparing IPBLab", flush=True)
         convert(bag)
     elif not args.bag and not args.robot:
-        record(bag, args.show_gazebo or not args.headless)
+        record(bag, args.show_gazebo or not args.headless, args.world, args.manual)
+        (bag / "source.json").write_text(
+            json.dumps(
+                dict(
+                    name=WORLDS[args.world] + (" · Keyboard" if args.manual else " · Preset"),
+                    world=args.world,
+                    geometry_sha256=hashlib.sha256(world_path(args.world).read_bytes()).hexdigest(),
+                    manual=args.manual,
+                )
+            )
+        )
     return bag
 
 
-def replay_both(args, bag):
+def replay_selected(args, bag):
     shutil.copyfile(Path(__file__).with_name("planar.lua"), args.out / "planar.lua")
-    order = [(93, "sync"), (94, "cartographer")]
+    order = [(93 + list(ALGORITHMS).index(name), name) for name in args.algorithms]
     if args.reverse:
         order.reverse()
     (args.out / "order.json").write_text(json.dumps([name for _, name in order]))
     for domain, name in order:
         print("Replaying", bag, name, flush=True)
+        if name not in DEFAULT:
+            from scan_mapper import execute
+
+            execute(bag, args.out / name, name)
+            continue
         subprocess.run(
             [
                 sys.executable,
@@ -155,7 +191,7 @@ def main():
         bag = prepare_recording(args)
         print("Checking recording", flush=True)
         truth, scans = reference(bag)
-        replay_both(args, bag)
+        replay_selected(args, bag)
         print("Building report", flush=True)
         compare(bag, args.out, truth, scans, args.rate)
     if not args.headless:
