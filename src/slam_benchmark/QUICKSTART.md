@@ -5,14 +5,34 @@ On this PC, double-click **SLAM Benchmark** on the Windows desktop. You can also
 ## First test
 
 1. Open **New benchmark**. Choose **Quick example** for a short Gazebo recording or **IPBLab** for the 42 m indoor route. The first IPBLab run downloads 18 MB from the University of Bonn. Allow about six minutes.
-2. Enter a run name, keep the default speed and select **Start benchmark**. Watch the stages above the last result. Both algorithms process the same recording. A completed comparison opens automatically.
-3. In **Analysis**, drag the timeline or click the error chart to inspect a scan. **Peak error** jumps to the largest absolute value across both algorithms. The arrows move over the final occupancy grids. **Split** shows both grids at a shared scale. Drag to pan, scroll to zoom and use the fit button to reset the view.
+2. Enter a run name, keep the default speed and select **Start benchmark**. Watch the stages above the last result. The selected algorithms process the same recording. A completed comparison opens automatically.
+3. In **Analysis**, drag the timeline or click the error chart to inspect a scan. **Peak error** jumps to the largest absolute value across the selected algorithms. The arrows move over the final occupancy grids. **Split** shows all grids at a shared scale. Drag to pan, scroll to zoom and use the fit button to reset the view.
 4. Choose **View all metrics** for detailed measurements and **Input audit** for message counts and fingerprints. For runs with reference poses, **Full report** includes **Print / Save PDF**. **Export** downloads individual files through the browser.
-5. In **Run history**, star a result, filter by reference availability or select two runs and choose **Compare runs**. The dialog checks recording hashes when available. Different scan coverage can affect the comparison even if the recordings match. For another trial on the same recording, use **Rerun** and change **First mapper**.
+5. In **Run history**, star a result, filter by reference availability or select two runs and choose **Compare runs**. The dialog checks recording hashes when available. Different scan coverage can affect the comparison even if the recordings match. For another trial on the same recording, use **Rerun** and change **Run order**.
 
 SLAM Studio runs on this computer. The desktop shortcut opens a Chrome or Edge app window using the WSL loopback server. Run names are saved with the results. Your browser profile remembers the color theme, starred runs and last opened result. To use a browser manually, run `python3 src/slam_benchmark/desktop.py --serve` from the sourced workspace and open the printed address. Stop that manual server with Ctrl+C when finished.
 
-Choose **Gazebo simulation** to watch a virtual robot drive. Gazebo closes automatically after recording. The two mapping runs follow, one at a time.
+## Drive one route and compare maps
+
+1. Choose **New benchmark → Gazebo simulation**. Select two to four mappers, click a floor plan and keep **Keyboard · WASD** selected. Alternatively choose **Preset drive**.
+2. Start the benchmark. After Gazebo opens, click the Studio recording panel. Hold W or S to move and A or D to turn. Releasing the keys stops motion. The live arrow and trace show Gazebo ground truth. The keyboard controller is only available in this simulation workflow.
+3. Select **Finish & compare** before the 15 minute recording limit. Studio saves one bag, closes Gazebo and runs the mappers sequentially. Use **Rerun** to change the algorithm selection without driving again.
+4. Inspect **Surface offset** alongside position and heading error. This is the median distance between occupied cell centers and the nearest modeled wall or obstacle surface, including pillars. Only bundled worlds with a matching geometry fingerprint are scored. This measure ignores missing walls. Check the final maps and mapped areas too.
+
+**Scenario library** offers warehouse, office and gallery preset recordings. Studio reuses a saved bag when available and otherwise generates it using Gazebo. **Quick example** uses the original SLAM test room.
+
+## Mapper and dataset choices
+
+SLAM Toolbox and Cartographer receive ROS replay in separate domains. ICP Mapper uses trimmed nearest-neighbor registration against recent keyframes. Grid Matcher uses coarse-to-fine search over a local likelihood field. These two project baselines process the bag directly, interpolate an odometry prior and assume a planar fixed laser transform. Neither performs global loop closure. Replay speed applies to ROS playback. The audit hashes the streams received by ROS subscribers or read by the offline mappers. Only common scan timestamps are scored. Changing the selection can change that sample set.
+
+**Classic datasets** downloads the [PRBonn 2D SLAM archive](https://github.com/PRBonn/ir-mcl/blob/main/PREPARE_DATA.md) into the local cache. Select Intel Lab, MIT CSAIL or Freiburg 079. Choose the first 150 scans or the complete training split. These sparse scans lack usable timing and independent truth. Studio preserves file order, assigns a 5 Hz timeline, treats the supplied odom field as a motion prior and assumes the laser is at the base origin. The separation plot shows the largest pairwise distance at each shared scan. Use IPBLab or Gazebo for absolute accuracy.
+
+For a command-line comparison from a sourced workspace, use a fresh output folder for each command.
+
+```bash
+ros2 run slam_benchmark compare --headless --world office --algorithms sync cartographer icp correlative --out results/office-run
+ros2 run slam_benchmark compare --headless --classic fr079 --preview --algorithms sync icp correlative --out results/freiburg-run
+```
 
 ## Test your robot
 
